@@ -2,39 +2,83 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
+import { PERMISSION_PRESETS } from '../src/permissions.mjs';
+import { computeEffectiveBoundary } from '../src/workspace-grants.mjs';
 
 const read = relative => readFileSync(new URL(relative, import.meta.url), 'utf8');
-const { sessionBoundaryLabels, renderSessionBoundaries } = runInNewContext(
-  `${read('../public/session-boundaries.js')}\n({ sessionBoundaryLabels, renderSessionBoundaries })`,
-  { PERMISSION_PRESET_LABELS: { safe: 'Ask Shell & Deletes' }, detectPermissionPreset: () => 'safe' },
-);
+const settings = read('../public/settings.js');
+const classifier = settings.slice(settings.indexOf('function rulesSignature('), settings.indexOf('function activePermissionRulesForScope('));
+const inherited = { rules: PERMISSION_PRESETS.safe, presets: PERMISSION_PRESETS };
 
-test('boundary display distinguishes granted command networking from execution and airgap blocks', () => {
-  const task = { workspace: '/project', execution: { enabled: true, network: true } };
-  const opts = { actionLabel: 'Ask Shell & Deletes', inherited: true, localOnly: false };
-  const labels = sessionBoundaryLabels(task, opts);
-  assert.equal(labels.workspace, '/project');
-  assert.equal(labels.approvals, 'Ask Shell & Deletes (inherited default)');
-  assert.equal(labels.network, 'Granted for commands');
-  assert.match(sessionBoundaryLabels(task, { ...opts, localOnly: true }).network, /blocked by Local-Only/);
-  assert.match(sessionBoundaryLabels(task, { ...opts, localOnly: undefined }).network, /status unavailable/);
-  assert.match(sessionBoundaryLabels({ ...task, execution: { ...task.execution, enabled: false } }, opts).network, /execution is disabled/);
-  assert.equal(sessionBoundaryLabels({ ...task, execution: { enabled: true } }, opts).network, 'Not granted for commands');
-  const override = sessionBoundaryLabels(task, { ...opts, inherited: false, actionLabel: 'Ask Every Action' });
-  assert.equal(override.approvals, 'Ask Every Action (session override)');
-  assert.equal(override.workspace, labels.workspace);
-  assert.equal(override.network, labels.network);
+function view(task = null) {
+  const entries = new Map();
+  const state = { permissions: inherited, privacy: { settings: { localOnly: false } } };
+  const context = { state, globalPermissionsState: inherited, selectedData: { task }, settingsTask: () => task,
+    $(id) {
+      return { querySelector(selector) {
+        const key = `${id} ${selector}`;
+        if (!entries.has(key)) entries.set(key, {});
+        return entries.get(key);
+      } };
+    },
+  };
+  const { sessionBoundaryLabels, refreshSessionBoundaryPanels } = runInNewContext(
+    `${classifier}\n${read('../public/session-boundaries.js')}\n({ sessionBoundaryLabels, refreshSessionBoundaryPanels })`, context);
+  return { state, sessionBoundaryLabels, refreshSessionBoundaryPanels,
+    label: (id, key) => entries.get(`#${id}-session-boundaries [data-session-boundary="${key}"]`)?.textContent };
+}
+
+function taskWithBoundary(task, options = {}) {
+  return { ...task, boundary: computeEffectiveBoundary(task, { globalPermissions: inherited, privacy: { localOnly: false }, ...options }) };
+}
+
+test('panels use upstream live mode and every extra grant, including access level', () => {
+  const ro = taskWithBoundary({ workspace: '/project', workspaceMode: 'live_ro' });
+  const rw = taskWithBoundary({ workspace: '/project', workspaceMode: 'live_rw', extraDirectories: [
+    { alias: 'docs', path: '/docs/<demo>', access: 'ro' }, { alias: 'lib', path: '/lib', access: 'rw' },
+  ] });
+  const { sessionBoundaryLabels, refreshSessionBoundaryPanels, label } = view(rw);
+  assert.equal(sessionBoundaryLabels(ro).workspace, 'Live folder (read-only) — /project; no extra directory grants');
+  refreshSessionBoundaryPanels();
+  for (const id of ['settings', 'inspector']) {
+    assert.equal(label(id, 'workspace'), 'Live folder (editable) — /project; extra directories: @extra/docs: /docs/<demo> (read-only); @extra/lib: /lib (read/write)');
+  }
 });
 
-test('boundary panels present task metadata as text and are wired on both surfaces', () => {
-  const entries = {};
-  const container = { querySelector(selector) { return entries[selector] ??= {}; } };
-  renderSessionBoundaries(container, { workspace: '/project/<demo>', permissionRules: [] }, false, undefined);
-  assert.equal(entries['[data-session-boundary="workspace"]'].textContent, '/project/<demo>');
-  assert.match(entries['[data-session-boundary="approvals"]'].textContent, /session override/);
+test('fresh global policy updates both panels even when task detail is unchanged', () => {
+  const task = taskWithBoundary({ workspace: '/project', workspaceMode: 'copy', execution: { enabled: true, network: true } });
+  const { state, refreshSessionBoundaryPanels, label } = view(task);
+  refreshSessionBoundaryPanels();
+  assert.equal(label('inspector', 'network'), 'Granted for commands');
+  assert.equal(label('inspector', 'approvals'), 'Ask Shell & Deletes (inherited default)');
+  state.privacy = { settings: { localOnly: true } };
+  state.permissions = { ...inherited, rules: PERMISSION_PRESETS.default };
+  refreshSessionBoundaryPanels(task);
+  for (const id of ['settings', 'inspector']) {
+    assert.equal(label(id, 'network'), 'Granted, but blocked by Local-Only airgap');
+    assert.equal(label(id, 'approvals'), 'Ask Every Action (inherited default)');
+  }
+  refreshSessionBoundaryPanels(null);
+  assert.equal(label('inspector', 'workspace'), 'No session selected');
+});
+
+test('fixtures, Plan Mode, sandbox availability, and argument-bound rules are reported accurately', () => {
+  const task = { workspace: '/project', execution: { enabled: true, network: true } };
+  const { sessionBoundaryLabels } = view();
+  assert.match(sessionBoundaryLabels(taskWithBoundary({ ...task, planMode: true })).network, /Plan Mode/);
+  assert.match(sessionBoundaryLabels(taskWithBoundary(task, { executionAvailable: false })).network, /sandbox is unavailable/);
+  assert.match(sessionBoundaryLabels({ ...task, fixtureId: 'test' }).approvals, /No approval rules/);
+  const scoped = view(taskWithBoundary(task));
+  scoped.state.permissions = { ...inherited, rules: PERMISSION_PRESETS.safe.map((rule, index) => index ? rule : { ...rule, argsHash: 'bound' }) };
+  scoped.refreshSessionBoundaryPanels();
+  assert.match(scoped.label('inspector', 'approvals'), /Custom .*inherited default/);
+});
+
+test('both panels and both poll refresh paths are wired', () => {
   assert.match(read('../public/index.html'), /src="\/session-boundaries\.js"/);
   assert.match(read('../src/server.mjs'), /'\/session-boundaries\.js':/);
-  assert.match(read('../public/settings.js'), /refreshSessionBoundaryPanels\(\)/);
-  assert.match(read('../public/session-boundaries.js'), /renderSessionBoundaries\(\$\('#settings-session-boundaries'\)/);
-  assert.match(read('../public/workspace-docks.js'), /renderSessionBoundaries\(\$\('#inspector-session-boundaries'\)/);
+  assert.match(settings, /refreshSessionBoundaryPanels\(\)/);
+  const docks = read('../public/workspace-docks.js');
+  assert.match(docks, /Object\.assign\(state, data\);\s+refreshSessionBoundaryPanels\(/);
+  assert.match(docks, /if \(resp\.status !== 304\)[\s\S]+?else if \(id === selectedId && version === selectionVersion && selectedData\?\.task\?\.id === id\) \{\s+refreshSessionBoundaryPanels\(selectedData\.task\)/);
 });

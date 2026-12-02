@@ -1383,7 +1383,7 @@ function renderTaskSettings(task) {
 
 function rulesSignature(rules) {
   if (!Array.isArray(rules)) return '[]';
-  return JSON.stringify(rules.map(r => ({ tool: r.tool, pattern: r.pattern || '', action: r.action })));
+  return JSON.stringify(rules.map(r => ({ tool: r.tool, pattern: r.pattern || '', action: r.action, argsHash: r.argsHash || '' })));
 }
 
 const PERMISSION_PRESET_LABELS = Object.freeze({

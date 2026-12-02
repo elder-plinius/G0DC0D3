@@ -1226,7 +1226,7 @@ function renderSelected(data, force = false, opts = {}) {
     }
   }
   selectedData = data;
-  renderSessionBoundaries($('#inspector-session-boundaries'), task, state.privacy?.settings?.localOnly, state.permissions?.rules);
+  refreshSessionBoundaryPanels(task);
   syncWorkspaceContext(task);
   const project = projectLabel(task);
   if (project) projectLabels.set(task.id, project);
@@ -1926,6 +1926,7 @@ function disconnectStream() {
 window.syncActiveTaskStream = () => manageStream(selectedData?.task || null);
 
 function renderEmpty() {
+  refreshSessionBoundaryPanels(null);
   if (window.G0DLoops?.isOpen?.()) return;
   document.body.classList.add('is-home-view');
   setVisible('#initial-loading', false);
@@ -2041,6 +2042,7 @@ async function refresh() {
     }
     if (!stateNotModified && data) {
       Object.assign(state, data);
+      refreshSessionBoundaryPanels(selectedData?.task?.id === selectedId ? selectedData.task : null);
       if (data.modelBrands && typeof data.modelBrands === 'object') {
         window.__G0D_MODEL_BRANDS = data.modelBrands;
       }
@@ -2122,9 +2124,10 @@ async function refresh() {
         const detail = type.includes('json') ? await resp.json() : { error: await resp.text() };
         if (!resp.ok) throw Object.assign(new Error(typeof detail.error === 'string' ? detail.error : detail.error?.message ?? detail.message ?? `Request failed (${resp.status}).`), { status: resp.status });
         if (id === selectedId && version === selectionVersion) renderSelected(detail);
-      } else if (id === selectedId && selectedData?.task && ACTIVE.has(selectedData.task.status) && !streamSource) {
+      } else if (id === selectedId && version === selectionVersion && selectedData?.task?.id === id) {
+        refreshSessionBoundaryPanels(selectedData.task);
         // Re-attach SSE stream even on 304 Not Modified while a long LLM turn is actively streaming.
-        manageStream(selectedData.task);
+        if (ACTIVE.has(selectedData.task.status) && !streamSource) manageStream(selectedData.task);
       }
     } else renderEmpty();
     if ($('#benchmark-dialog').open) renderBenchmark(state.benchmark);
