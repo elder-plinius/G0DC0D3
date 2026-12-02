@@ -49,6 +49,7 @@
   <script src="/model-picker.js" defer></script>
   <script src="/autopilot-ui.js" defer></script>
   <script src="/conversation-controls.js" defer></script>
+  <script src="/session-boundaries.js" defer></script>
   <script src="/settings.js" defer></script>
   <script src="/settings-studio.js" defer></script>
   <script src="/conclave-stage.js" defer></script>
@@ -278,6 +279,7 @@
       <section class="inspector-section checkpoints-section"><div class="section-title"><h2>Checkpoints</h2></div><div id="checkpoints-list"><p class="small-copy muted">Select a task.</p></div></section>
       <section class="inspector-section recovery-section"><h2>Recovery</h2><p id="inspector-recovery-state" class="small-copy"></p><button type="button" class="button button-secondary" id="inspector-recovery-settings">Recovery settings</button></section>
       <section class="inspector-section workspace-location"><h2>Working copy</h2><code id="workspace-path"></code></section>
+      <section id="inspector-session-boundaries" class="inspector-section"><h2>Session boundaries</h2><dl><dt>Workspace root</dt><dd data-session-boundary="workspace"></dd><dt>Action approvals</dt><dd data-session-boundary="approvals"></dd><dt>Command network</dt><dd data-session-boundary="network"></dd></dl></section>
     </aside>
   </div>
 

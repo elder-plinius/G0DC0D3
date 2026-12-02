@@ -296,6 +296,7 @@ document.body.insertAdjacentHTML('beforeend', `<dialog id="settings-dialog" clas
         <p>Control what actions the AI can run locally and where your prompts are allowed to travel (zero telemetry, ZDR, and airgap).</p>
       </header>
 
+      <section id="settings-session-boundaries" class="settings-card"><h4>Session boundaries</h4><dl><dt>Workspace root</dt><dd data-session-boundary="workspace"></dd><dt>Action approvals</dt><dd data-session-boundary="approvals"></dd><dt>Command network</dt><dd data-session-boundary="network"></dd></dl></section>
       <section class="settings-card permission-gate-section" id="permission-gate-section">
         <div class="permission-gate-header">
           <div>
@@ -1419,6 +1420,7 @@ function activePermissionRulesForScope() {
 function renderPermissionsSection() {
   const { task, hasTaskOverride, rules: activeRules } = activePermissionRulesForScope();
   const preset = detectPermissionPreset(activeRules);
+  refreshSessionBoundaryPanels();
 
   setText('#permission-gate-scope-note', task
     ? (hasTaskOverride ? 'Custom rules override global defaults for this chat.' : 'Inheriting global defaults. Select a preset or add a rule to override for this chat.')
@@ -1907,6 +1909,7 @@ function renderPrivacySettings(data) {
   const privacy = data || state.privacy;
   if (!privacy) return;
   state.privacy = privacy;
+  refreshSessionBoundaryPanels();
   const s = privacy.settings || {};
   const setChecked = (sel, val) => { const el = $(sel); if (el) el.checked = Boolean(val); };
   setChecked('#privacy-zdr-routing', s.zdrRouting !== false);

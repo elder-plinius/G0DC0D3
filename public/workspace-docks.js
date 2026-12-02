@@ -1226,6 +1226,7 @@ function renderSelected(data, force = false, opts = {}) {
     }
   }
   selectedData = data;
+  renderSessionBoundaries($('#inspector-session-boundaries'), task, state.privacy?.settings?.localOnly, state.permissions?.rules);
   syncWorkspaceContext(task);
   const project = projectLabel(task);
   if (project) projectLabels.set(task.id, project);

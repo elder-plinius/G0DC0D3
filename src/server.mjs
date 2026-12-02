@@ -66,6 +66,7 @@ const STATIC_FILES = Object.freeze({
   '/workspace-events.js': ['workspace-events.js', 'text/javascript'],
   '/workspace-actions.js': ['workspace-actions.js', 'text/javascript'],
   '/model-picker.js': ['model-picker.js', 'text/javascript'],
+  '/session-boundaries.js': ['session-boundaries.js', 'text/javascript'],
   '/settings.js': ['settings.js', 'text/javascript'],
   '/settings-studio.js': ['settings-studio.js', 'text/javascript'],
   '/styles.css': ['styles.css', 'text/css'],
