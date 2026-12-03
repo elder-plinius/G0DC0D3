@@ -74,8 +74,32 @@ test('fixtures, Plan Mode, sandbox availability, and argument-bound rules are re
   assert.match(scoped.label('inspector', 'approvals'), /Custom .*inherited default/);
 });
 
+test('refresh does not throw if called before settings.js globals are defined', () => {
+  const entries = new Map();
+  const task = taskWithBoundary({ workspace: '/project', workspaceMode: 'copy', execution: { enabled: true, network: false } });
+  const early = runInNewContext(
+    `${read('../public/session-boundaries.js')}\n({ renderSessionBoundaries, refreshSessionBoundaryPanels })`,
+    {
+      state: { permissions: inherited, privacy: { settings: { localOnly: false } } },
+      selectedData: { task },
+      $(id) {
+        return { querySelector(selector) {
+          const key = `${id} ${selector}`;
+          if (!entries.has(key)) entries.set(key, {});
+          return entries.get(key);
+        } };
+      },
+    },
+  );
+  assert.doesNotThrow(() => early.refreshSessionBoundaryPanels(null));
+  assert.doesNotThrow(() => early.refreshSessionBoundaryPanels(task));
+  assert.doesNotThrow(() => early.renderSessionBoundaries({ querySelector: () => ({}) }, task, false, inherited.rules));
+});
+
 test('both panels and both poll refresh paths are wired', () => {
-  assert.match(read('../public/index.html'), /src="\/session-boundaries\.js"/);
+  const indexHtml = read('../public/index.html');
+  assert.match(indexHtml, /src="\/session-boundaries\.js"/);
+  assert.ok(indexHtml.indexOf('src="/settings.js"') < indexHtml.indexOf('src="/session-boundaries.js"'));
   assert.match(read('../src/server.mjs'), /'\/session-boundaries\.js':/);
   assert.match(settings, /refreshSessionBoundaryPanels\(\)/);
   const docks = read('../public/workspace-docks.js');

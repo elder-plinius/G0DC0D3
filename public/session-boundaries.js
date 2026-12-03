@@ -38,9 +38,11 @@ function renderSessionBoundaries(container, task, localOnly, globalRules) {
   const upstream = task?.boundary?.actionApprovals;
   const inherited = upstream ? upstream.source === 'inherited' : !Array.isArray(task?.permissionRules);
   const rules = inherited ? globalRules : task?.permissionRules;
-  const preset = Array.isArray(rules) ? detectPermissionPreset(rules) : upstream?.preset ?? null;
+  const hasClassifier = typeof detectPermissionPreset === 'function';
+  const presetLabels = typeof PERMISSION_PRESET_LABELS === 'object' && PERMISSION_PRESET_LABELS !== null ? PERMISSION_PRESET_LABELS : null;
+  const preset = Array.isArray(rules) && hasClassifier ? detectPermissionPreset(rules) : upstream?.preset ?? null;
   const count = Array.isArray(rules) ? rules.length : upstream?.ruleCount;
-  const actionLabel = preset === null ? null : PERMISSION_PRESET_LABELS[preset] || (Number.isInteger(count) ? `Custom (${count})` : 'Custom');
+  const actionLabel = preset === null ? null : presetLabels?.[preset] || (Number.isInteger(count) ? `Custom (${count})` : 'Custom');
   const labels = sessionBoundaryLabels(task, { actionLabel, inherited, localOnly });
   for (const key of Object.keys(labels)) {
     const element = container.querySelector(`[data-session-boundary="${key}"]`);
@@ -49,6 +51,7 @@ function renderSessionBoundaries(container, task, localOnly, globalRules) {
 }
 
 function refreshSessionBoundaryPanels(activeTask = selectedData?.task) {
+  if (typeof detectPermissionPreset !== 'function' || typeof PERMISSION_PRESET_LABELS !== 'object' || typeof settingsTask !== 'function') return;
   const localOnly = state.privacy?.settings?.localOnly;
   const globalRules = state.permissions?.rules;
   renderSessionBoundaries($('#settings-session-boundaries'), activeTask ? settingsTask() : null, localOnly, globalRules);
