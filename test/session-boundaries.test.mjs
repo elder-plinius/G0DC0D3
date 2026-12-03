@@ -79,6 +79,6 @@ test('both panels and both poll refresh paths are wired', () => {
   assert.match(read('../src/server.mjs'), /'\/session-boundaries\.js':/);
   assert.match(settings, /refreshSessionBoundaryPanels\(\)/);
   const docks = read('../public/workspace-docks.js');
-  assert.match(docks, /Object\.assign\(state, data\);\s+refreshSessionBoundaryPanels\(/);
-  assert.match(docks, /if \(resp\.status !== 304\)[\s\S]+?else if \(id === selectedId && version === selectionVersion && selectedData\?\.task\?\.id === id\) \{\s+refreshSessionBoundaryPanels\(selectedData\.task\)/);
+  assert.match(docks, /Object\.assign\(state, data\);\s+if \(typeof refreshSessionBoundaryPanels === 'function'\) refreshSessionBoundaryPanels\(/);
+  assert.match(docks, /if \(resp\.status !== 304\)[\s\S]+?else if \(id === selectedId && version === selectionVersion && selectedData\?\.task\?\.id === id\) \{\s+if \(typeof refreshSessionBoundaryPanels === 'function'\) refreshSessionBoundaryPanels\(selectedData\.task\)/);
 });
