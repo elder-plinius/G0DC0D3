@@ -13,11 +13,11 @@ jobs:
   verify:
     name: Verify (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest]
+        os: [macos-latest, ubuntu-latest, windows-latest]
 
     steps:
       - name: Checkout repository
@@ -45,7 +45,9 @@ jobs:
           for f in bin/*.mjs src/*.mjs src/routes/*.mjs fixtures/*.mjs fixtures/probes/*.mjs public/*.js bench/*.mjs scripts/*.mjs test/*.test.mjs test/helpers/*.mjs; do
             node --check "$f"
           done
-          sh -n scripts/build-macos.sh scripts/package-macos.sh scripts/package-linux.sh
+          if [ "${{ runner.os }}" != "Windows" ]; then
+            sh -n scripts/build-macos.sh scripts/package-macos.sh scripts/package-linux.sh
+          fi
 
       - name: Static JSDoc typecheck (zero runtime deps)
         run: npm run typecheck
@@ -75,3 +77,8 @@ jobs:
       - name: Build & verify macOS Hardened Runtime app
         if: runner.os == 'macOS'
         run: npm run desktop:build
+
+      - name: Build & verify Windows native AppContainer helper and desktop host
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: pwsh -File scripts/build-windows.ps1
