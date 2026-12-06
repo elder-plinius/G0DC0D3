@@ -8,7 +8,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/version-v0.3.7-7c3aed?style=flat-square" alt="v0.3.7">
-  <img src="https://img.shields.io/badge/platform-macOS_12%2B_%7C_Linux_(bwrap)-111111?style=flat-square" alt="macOS 12+ and Linux">
+  <img src="https://img.shields.io/badge/platform-macOS_12%2B_%7C_Linux_(bwrap)_%7C_Windows_10%2F11_(AppContainer)-111111?style=flat-square" alt="macOS 12+, Linux, and Windows 10/11">
   <img src="https://img.shields.io/badge/runtime-Node_22.13%2B-339933?style=flat-square" alt="Node.js 22.13+">
   <img src="https://img.shields.io/badge/npm_deps-0-d97706?style=flat-square" alt="Zero npm dependencies">
   <img src="https://img.shields.io/badge/telemetry-ZERO-dc2626?style=flat-square" alt="Zero Telemetry">
@@ -19,7 +19,7 @@
   <img src="docs/screenshots/godmode-dark.png" alt="GODMODƎ Workspace" width="88%">
 </p>
 
-Local-first AI workbench, **Conclave 2.0** multi-agent stage, **ACP v1** persistent multi-harness coordination, **HyperTuner** Empirical-Bayes hyperparameter layer, **◈ Visualize** live sidecar dashboards, **Live Browser 2.0** CDP mirror with Human Takeover, wire-level **System Lab**, and autonomous **Git worktree** coding studio — built on **Node.js 22.13+ SQLite** and a native **macOS AppKit/`WKWebView`** shell, with **zero npm dependencies** and **zero telemetry**. Download prebuilt installers at **[godcode.gg](https://godcode.gg)**.
+Local-first AI workbench, **Conclave 2.0** multi-agent stage, **ACP v1** persistent multi-harness coordination, **HyperTuner** Empirical-Bayes hyperparameter layer, **◈ Visualize** live sidecar dashboards, **Live Browser 2.0** CDP mirror with Human Takeover, wire-level **System Lab**, and autonomous **Git worktree** coding studio — built on **Node.js 22.13+ SQLite** and native **macOS AppKit/`WKWebView`** & **Windows WebView2 / Win32 AppContainer** shells, with **zero npm dependencies** and **zero telemetry**. Download prebuilt installers at **[godcode.gg](https://godcode.gg)**.
 
 ---
 
@@ -43,6 +43,14 @@ cd G0DC0D3
 npm start
 ```
 
+**Windows 10/11** *(native Win32 AppContainer + JobObject sandbox, DPAPI secret vault, native desktop launcher & `g0d` CLI)*:
+```powershell
+git clone https://github.com/elder-plinius/G0DC0D3.git
+cd G0DC0D3
+npm run desktop:build:win
+.\dist\G0DM0D3\G0DM0D3.exe   # or `npm start` for browser mode
+```
+
 CLI: `node src/cli.mjs --help` · Tests: `npm test` · Eval: `npm run bench:self-opt`
 
 ---
@@ -62,7 +70,7 @@ CLI: `node src/cli.mjs --help` · Tests: `npm test` · Eval: `npm run bench:self
   - **Direct cloud APIs**: **OpenAI**, **Anthropic**, **xAI (Grok)**, **Google Gemini**, **Meta AI (Muse / Llama)**, **OpenRouter**, **Venice**, and **Nous** — with live account catalogs and **Ultra-Plinian** routing & 2–4 model blind-judged arenas.
   - **Local & HuggingFace stacks**: Persistent across restarts with **1-click server auto-discovery** across **Ollama**, **LM Studio**, **llama.cpp**, **vLLM**, **MLX**, **HuggingFace TGI**, **SGLang**, and **Jan**, optional bearer tokens for LAN GPU servers, and **HuggingFace Hub / GGUF** quick-pull (`hf.co/<org>/<repo>`) & copyable serve recipes.
 - **Two Surfaces (`⌘⇧G`), Crons & Optional Alerts**: Clean symmetrical **`GODMODƎ`** (sovereign chat, live browser, offline HTML5/SVG/Mermaid canvas with click-to-inspect) and **`GODCODƎ`** (isolated Git worktrees, multi-model patch races, Plan/Build mode, `Safe` default permission gate, Git checkpoints/rewind, long-horizon effort scaling & adaptive recovery), **Scheduled Jobs & Crons** (zero-dep POSIX cron + one-shot timers, `launchd` plist export, CLI `cron`), and **Optional Sounds & Notifications** (5 sound packs, volume slider, opt-in native macOS Notification Center banners & Dock bounce, per-event triggers across background chats/crons/Conclave, `/alerts` & `/mute` Do Not Disturb).
-- **Zero-Dep Defense-in-Depth & Hardened/Lockdown Mode**: **0 npm dependencies**, **0 telemetry**, macOS Seatbelt / Linux `bwrap` sandboxing, device-bound AES-256-GCM local secret vault (macOS) / `secret-tool` (Linux), 1-click **Hardened (Red Team / Bounty)** & **Airgap Lockdown** presets (Strict ZDR, ephemeral burn-bag, mechanically enforced Rules-of-Engagement target allow/denylists, 1-click session wipe), outbound secret redaction, strict zero-inline-`style=` CSP, and pre-request CDP SSRF gating. See [SECURITY.md](SECURITY.md).
+- **Zero-Dep Defense-in-Depth & Hardened/Lockdown Mode**: **0 npm dependencies**, **0 telemetry**, macOS Seatbelt / Linux `bwrap` / Windows AppContainer + JobObject sandboxing, device-bound AES-256-GCM local secret vault (macOS) / `secret-tool` (Linux) / DPAPI `CurrentUser` vault (Windows), 1-click **Hardened (Red Team / Bounty)** & **Airgap Lockdown** presets (Strict ZDR, ephemeral burn-bag, mechanically enforced Rules-of-Engagement target allow/denylists, 1-click session wipe), outbound secret redaction, strict zero-inline-`style=` CSP, and pre-request CDP SSRF gating. See [SECURITY.md](SECURITY.md).
 
 <details>
 <summary>More screenshots</summary>

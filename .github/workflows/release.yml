@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -55,6 +55,7 @@ jobs:
 
       - name: Verify release tag matches package.json version
         if: github.ref_type == 'tag' || inputs.tag != ''
+        shell: bash
         env:
           INPUT_TAG: ${{ inputs.tag }}
         run: |
@@ -66,6 +67,7 @@ jobs:
           fi
 
       - name: Run full test, smoke, deep browser & self-opt suites
+        shell: bash
         run: npm test && npm run smoke && npm run smoke:deep && npm run bench:self-opt
 
   build-macos:
@@ -339,6 +341,7 @@ jobs:
           ### Downloads
           - **macOS (Apple Silicon):** \`G0DM0D3-${VERSION}-macos-arm64.dmg\`
           - **macOS (Intel):** \`G0DM0D3-${VERSION}-macos-x64.dmg\`
+          - **Windows (x64 Native WebView2 + AppContainer):** \`G0DM0D3-${VERSION}-windows-x64.zip\`
           - **Linux Debian / Ubuntu (x64 / arm64):** \`g0dm0d3_${VERSION}_amd64.deb\` / \`g0dm0d3_${VERSION}_arm64.deb\`
           - **Linux Portable Archive (x64 / arm64):** \`g0dm0d3-${VERSION}-linux-x64.tar.gz\` / \`g0dm0d3-${VERSION}-linux-arm64.tar.gz\`
 
@@ -347,6 +350,8 @@ jobs:
           # Verify SHA-256 checksum
           shasum -a 256 -c SHA256SUMS.txt --ignore-missing   # macOS
           sha256sum -c SHA256SUMS.txt --ignore-missing       # Linux
+          # Windows (PowerShell):
+          # Get-FileHash G0DM0D3-${VERSION}-windows-x64.zip -Algorithm SHA256
 
           # Verify GitHub Sigstore SLSA build provenance
           gh attestation verify <downloaded-file> --repo ${{ github.repository }}
