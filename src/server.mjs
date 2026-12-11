@@ -106,6 +106,7 @@ const STATIC_FILES = Object.freeze({
   '/conclave-workflows.css': ['conclave-workflows.css', 'text/css'],
   '/split-view.js': ['split-view.js', 'text/javascript'],
   '/northstar.js': ['northstar.js', 'text/javascript'],
+  '/gguf-library.js': ['gguf-library.js', 'text/javascript'],
   '/loops.js': ['loops.js', 'text/javascript'],
   '/browser-live.js': ['browser-live.js', 'text/javascript'],
   '/alerts.js': ['alerts.js', 'text/javascript'],
