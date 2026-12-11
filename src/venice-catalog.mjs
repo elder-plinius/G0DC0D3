@@ -9,7 +9,8 @@ export function createVeniceCatalog(providers, fetchCatalog = fetch, privacySett
   let records = new Map(), expires = 0, pending, warning = '', fetchedAt = null;
   async function refresh() {
     try {
-      const res = await fetchCatalog(veniceEndpoint + '/models?type=text', { redirect: 'error', signal: AbortSignal.timeout(8000) });
+      const headers = source()?.catalogHeaders?.() || {};
+      const res = await fetchCatalog(veniceEndpoint + '/models?type=text', { headers, redirect: 'error', signal: AbortSignal.timeout(8000) });
       if (!res.ok) { await res.body?.cancel?.().catch(() => {}); throw new Error(); }
       const MAX_VENICE_CATALOG_BYTES = 4 * 1024 * 1024;
       let parsed;
