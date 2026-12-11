@@ -1319,38 +1319,45 @@ body.browser-open.sidebar-collapsed .browser-dock { grid-column: 2; }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--line);
+  gap: 10px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line-subtle, var(--line));
   background: var(--panel);
 }
 .bl-title-wrap {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   min-width: 0;
+  flex: 1 1 auto;
 }
 .bl-live-dot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--muted);
   flex-shrink: 0;
 }
 .bl-live-dot.is-live {
   background: var(--lime, #4ade80);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--lime, #4ade80) 22%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lime, #4ade80) 20%, transparent), 0 0 8px color-mix(in srgb, var(--lime, #4ade80) 45%, transparent);
 }
 .bl-live-dot.is-win {
   background: var(--amber, #fbbf24);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--amber, #fbbf24) 22%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--amber, #fbbf24) 20%, transparent);
 }
-.bl-title-copy { min-width: 0; }
+.bl-title-copy { min-width: 0; flex: 1 1 auto; }
+.bl-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
 .bl-title {
   margin: 0;
-  font-size: .78rem;
-  font-weight: 700;
-  letter-spacing: .08em;
+  font-size: .82rem;
+  font-weight: 600;
+  letter-spacing: -.01em;
   color: var(--text);
 }
 .bl-subtitle {
@@ -1364,43 +1371,65 @@ body.browser-open.sidebar-collapsed .browser-dock { grid-column: 2; }
 .bl-header-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   flex-shrink: 0;
 }
 .bl-mode-chip {
-  font-family: var(--mono);
+  font-family: var(--font);
   font-size: .64rem;
-  font-weight: 600;
-  padding: 3px 7px;
+  font-weight: 560;
+  padding: 1px 6px;
   border-radius: 999px;
   border: 1px solid var(--line);
   color: var(--text-muted);
   background: var(--panel-soft);
 }
-.bl-mode-chip.is-live {
-  color: var(--lime, #4ade80);
-  border-color: color-mix(in srgb, var(--lime, #4ade80) 45%, var(--line));
-}
+.bl-mode-chip.hidden { display: none; }
 .bl-mode-chip.is-win {
   color: var(--amber, #fbbf24);
-  border-color: color-mix(in srgb, var(--amber, #fbbf24) 45%, var(--line));
+  border-color: color-mix(in srgb, var(--amber, #fbbf24) 40%, var(--line));
+}
+.bl-action-btn {
+  height: 26px;
+  min-height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  font-size: .73rem;
+  font-weight: 520;
+  gap: 5px;
 }
 .bl-mode-btn {
+  border-color: transparent;
+  color: var(--text-secondary);
+}
+.bl-mode-btn:hover:not(:disabled) {
+  background: var(--panel-raised);
+  border-color: var(--line);
+  color: var(--text);
+}
+.bl-icon-btn {
+  width: 26px;
   height: 26px;
-  padding: 0 9px;
-  font-size: .72rem;
+  min-width: 26px;
+  min-height: 26px;
+  padding: 0;
+  border-radius: 7px;
+  color: var(--text-secondary);
+}
+.bl-icon-btn:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--panel-raised);
 }
 .bl-url-bar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 7px 12px;
-  border-bottom: 1px solid var(--line);
-  background: var(--panel-soft);
+  gap: 7px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line-subtle, var(--line));
+  background: color-mix(in srgb, var(--panel-soft) 72%, var(--bg));
 }
 .bl-lock-icon {
-  color: var(--violet);
-  font-size: .78rem;
+  color: var(--text-muted);
   flex-shrink: 0;
 }
 .bl-url-text {
@@ -1413,14 +1442,31 @@ body.browser-open.sidebar-collapsed .browser-dock { grid-column: 2; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.bl-console-btn,
-.bl-stop-btn {
-  height: 24px;
-  padding: 0 8px;
-  font-size: .7rem;
+.bl-url-tools {
+  display: flex;
+  align-items: center;
+  gap: 3px;
   flex-shrink: 0;
 }
+.bl-tool-btn {
+  height: 22px;
+  min-height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font-size: .69rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.bl-tool-btn:hover:not(:disabled) {
+  background: var(--panel-raised);
+  color: var(--text);
+}
 .bl-console-btn.has-errors { color: var(--red, #f87171); }
+.bl-stop-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  color: var(--red);
+}
 .bl-window-banner {
   display: flex;
   align-items: center;

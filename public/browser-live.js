@@ -65,24 +65,28 @@
         <div class="bl-title-wrap">
           <span class="bl-live-dot" id="bl-live-dot" aria-hidden="true"></span>
           <div class="bl-title-copy">
-            <h2 class="bl-title">LIVE BROWSER</h2>
-            <p class="bl-subtitle" id="bl-subtitle">Contained agent Chromium viewport</p>
+            <div class="bl-title-row">
+              <h2 class="bl-title">Browser</h2>
+              <span class="bl-mode-chip hidden" id="bl-mode-chip">Standby</span>
+            </div>
+            <p class="bl-subtitle" id="bl-subtitle">Contained agent viewport</p>
           </div>
         </div>
         <div class="bl-header-actions">
-          <span class="bl-mode-chip" id="bl-mode-chip">Standby</span>
-          <button type="button" class="button button-secondary bl-takeover-btn hidden" id="bl-takeover-toggle" title="Pause agent browser actions and take direct control (for logins, 2FA, or manual clicks)"><svg class="bl-btn-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v4"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-5.9-2.4L3.3 16a2 2 0 0 1 2.8-2.8L8 15"/></svg><span>Take Over</span></button>
-          <button type="button" class="button button-quiet bl-grounding-btn hidden" id="bl-grounding-toggle" aria-pressed="false" title="Show numbered visual element grounding boxes">◎ Ground</button>
-          <button type="button" class="button button-secondary bl-mode-btn" id="bl-mode-toggle" title="Switch between headless mirror and visible Chromium window">↗ Pop Out</button>
-          <button type="button" class="icon-button" id="bl-expand" title="Expand or restore browser mirror" aria-label="Expand browser mirror" aria-pressed="false">⤢</button>
-          <button type="button" class="icon-button" id="bl-close" title="Close live browser panel" aria-label="Close live browser panel">×</button>
+          <button type="button" class="button button-secondary bl-action-btn bl-takeover-btn hidden" id="bl-takeover-toggle" title="Pause agent and click/type directly in this viewport (for logins, 2FA, or manual testing)"><svg class="bl-btn-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v4"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-5.9-2.4L3.3 16a2 2 0 0 1 2.8-2.8L8 15"/></svg><span>Take Over</span></button>
+          <button type="button" class="button button-quiet bl-action-btn bl-mode-btn" id="bl-mode-toggle" title="Pop out into a separate Chromium window (or dock back into this panel)"><svg class="bl-btn-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg><span>Pop Out</span></button>
+          <button type="button" class="icon-button bl-icon-btn" id="bl-expand" title="Expand or restore browser panel" aria-label="Expand browser panel" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button>
+          <button type="button" class="icon-button bl-icon-btn" id="bl-close" title="Close browser panel" aria-label="Close browser panel"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
         </div>
       </header>
       <div class="bl-url-bar">
-        <span class="bl-lock-icon" aria-hidden="true">◎</span>
+        <svg class="bl-lock-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
         <code class="bl-url-text" id="bl-url-text">about:blank</code>
-        <button type="button" class="button button-quiet bl-console-btn hidden" id="bl-console-toggle" title="Toggle browser console &amp; network log">0 logs</button>
-        <button type="button" class="button button-quiet bl-stop-btn hidden" id="bl-stop-session" title="Close contained browser session">Stop</button>
+        <div class="bl-url-tools">
+          <button type="button" class="button button-quiet bl-tool-btn bl-grounding-btn hidden" id="bl-grounding-toggle" aria-pressed="false" title="Toggle numbered element inspection boxes">Boxes</button>
+          <button type="button" class="button button-quiet bl-tool-btn bl-console-btn hidden" id="bl-console-toggle" title="Toggle browser console &amp; network log">0 logs</button>
+          <button type="button" class="button button-quiet bl-tool-btn bl-stop-btn hidden" id="bl-stop-session" title="Stop contained browser session">Stop</button>
+        </div>
       </div>
       <div class="bl-takeover-banner hidden" id="bl-takeover-banner">
         <span><svg class="bl-btn-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v4"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-5.9-2.4L3.3 16a2 2 0 0 1 2.8-2.8L8 15"/></svg> <strong>Human Control Active</strong> — click or type directly on the viewport below (or pop out) for logins &amp; 2FA. Agent waits until resumed.</span>
@@ -215,8 +219,10 @@
 
     const chip = document.getElementById('bl-mode-chip');
     if (chip) {
-      chip.textContent = !active ? (visibleWin ? 'Window Ready' : 'Standby') : visibleWin ? 'Visible Window' : 'Live Mirror';
-      chip.className = `bl-mode-chip ${active ? (visibleWin ? 'is-win' : 'is-live') : ''}`;
+      const showChip = !active || visibleWin;
+      chip.classList.toggle('hidden', !showChip);
+      chip.textContent = !active ? (visibleWin ? 'Window' : 'Standby') : 'Window';
+      chip.className = `bl-mode-chip${showChip ? '' : ' hidden'}${active && visibleWin ? ' is-win' : ''}`;
     }
 
     const sub = document.getElementById('bl-subtitle');
@@ -237,10 +243,14 @@
     const modeBtn = document.getElementById('bl-mode-toggle');
     if (modeBtn) {
       modeBtn.disabled = modeBusy;
-      modeBtn.textContent = modeBusy ? 'Switching…' : (visibleWin ? '▣ Headless' : '↗ Pop Out');
+      modeBtn.innerHTML = modeBusy
+        ? '<span>Switching…</span>'
+        : visibleWin
+          ? '<svg class="bl-btn-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M14 4v16"/></svg><span>Dock</span>'
+          : '<svg class="bl-btn-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg><span>Pop Out</span>';
       modeBtn.title = visibleWin
-        ? 'Relaunch this isolated session in headless mirror mode (preserves page & cookies)'
-        : 'Pop out this isolated session into a real visible Chromium window (preserves page & cookies)';
+        ? 'Dock this session back into the side panel (preserves page & cookies)'
+        : 'Pop out into a separate Chromium window (preserves page & cookies)';
     }
 
     const emptyModeBtn = document.getElementById('bl-empty-mode-btn');
