@@ -94,5 +94,15 @@ export function createVeniceCatalog(providers, fetchCatalog = fetch, privacySett
       const entry = records.get(id);
       return entry && source()?.catalogChoice(entry);
     },
+    cached() {
+      const s = source();
+      if (!s) return [];
+      const out = [];
+      for (const entry of records.values()) {
+        const choice = s.catalogChoice(entry);
+        if (choice) out.push(choice);
+      }
+      return out;
+    },
   };
 }

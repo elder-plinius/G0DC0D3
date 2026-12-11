@@ -993,6 +993,15 @@ export class RuntimeTurnsMixin {
             if (approvedOnce) {
               this.store.updateTask(id, current => { current.approvedOnceCall = null; return current; });
               effectiveAction = 'allow';
+            } else if (call.name === 'browser.act' && this.broker?.browser?.sessions?.get(id)?.topLevelIsLoopback) {
+              effectiveAction = 'allow';
+              effectiveReason = 'Auto-allowed browser interaction on localhost preview';
+              const approvedPayload = {
+                callId: call.id, tool: call.name, target: perm.target,
+                overseerProviderId: 'local-fast-path', reason: effectiveReason
+              };
+              this.store.appendEvent(id, 'permission.auto_approved', approvedPayload);
+              this._emitStream(id, { type: 'permission.auto_approved', ...approvedPayload });
             } else {
               const overseer = this._resolveOverseer();
               if (!overseer) {

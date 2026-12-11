@@ -42,8 +42,14 @@ export class RuntimeOverseerOpsMixin {
     try { settings = normalizeOverseerSettings(stored || DEFAULT_OVERSEER_SETTINGS); }
     catch { settings = { ...DEFAULT_OVERSEER_SETTINGS }; }
     const privacy = this.getPrivacy().settings;
-    const availableProviders = [...this.providers.values()]
-      .filter(p => p && p.kind !== 'scripted' && p.available !== false && !p.closed)
+    const providerMap = new Map();
+    for (const p of this.providers.values()) {
+      if (p && p.kind !== 'scripted' && p.available !== false && !p.closed) providerMap.set(p.id, p);
+    }
+    for (const p of (this.catalog?.cached?.() || [])) {
+      if (p && !providerMap.has(p.id) && p.available !== false && !p.closed) providerMap.set(p.id, p);
+    }
+    const availableProviders = [...providerMap.values()]
       .map(p => {
         const posture = classifyProviderZdr(p);
         const gate = checkProviderPrivacyAllowed(p, privacy);
@@ -526,7 +532,7 @@ export class RuntimeOverseerOpsMixin {
   _overseerCandidateBriefs(task) {
     const ids = Array.isArray(task?.providers) ? task.providers : [];
     return ids.map(pid => {
-      const p = this.providers.get(pid);
+      const p = this.providers.get(pid) || this.catalog?.get?.(pid);
       return { id: pid, label: p?.label || pid, excluded: !p || p.available === false || p.closed ? 'unavailable' : null };
     });
   }
@@ -611,7 +617,7 @@ export class RuntimeOverseerOpsMixin {
     const seen = new Set();
     for (const pid of wantedIds) {
       if (!pid || seen.has(pid)) continue;
-      const p = this.providers.get(pid);
+      const p = this.providers.get(pid) || this.catalog?.get?.(pid);
       if (!p || p.available === false) continue;
       if (!checkProviderPrivacyAllowed(p, privacy).allowed) continue;
       seen.add(pid);
@@ -1050,11 +1056,15 @@ export class RuntimeOverseerOpsMixin {
     if (!settings.enabled || !settings.providerId) return null;
     const privacy = this.getPrivacy().settings;
     const isUsable = p => p && p.kind !== 'scripted' && p.available !== false && !p.closed && checkProviderPrivacyAllowed(p, privacy).allowed;
-    const primary = this.providers.get(settings.providerId);
-    const explicitBackup = settings.backupProviderId ? this.providers.get(settings.backupProviderId) : null;
+    const resolveCandidate = id => (id ? (this.providers.get(id) || this.catalog?.get?.(id) || null) : null);
+    const primary = resolveCandidate(settings.providerId);
+    const explicitBackup = resolveCandidate(settings.backupProviderId);
+    const candidateMap = new Map();
+    for (const p of this.providers.values()) if (isUsable(p)) candidateMap.set(p.id, p);
+    for (const p of (this.catalog?.cached?.() || [])) if (isUsable(p) && !candidateMap.has(p.id)) candidateMap.set(p.id, p);
     // Build resilient failover chain: primary -> explicit backup (e.g. Hermes-4-405B / Venice Uncensored) -> any other high-agency recommended local/ZDR model
-    const autoBackups = [...this.providers.values()]
-      .filter(p => isUsable(p) && p.id !== settings.providerId && p.id !== settings.backupProviderId && scoreOverseerSuitability(p).recommended)
+    const autoBackups = [...candidateMap.values()]
+      .filter(p => p.id !== settings.providerId && p.id !== settings.backupProviderId && scoreOverseerSuitability(p).recommended)
       .sort((a, b) => scoreOverseerSuitability(b).score - scoreOverseerSuitability(a).score)
       .slice(0, 2);
     const chain = [
