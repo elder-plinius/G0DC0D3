@@ -2,6 +2,7 @@ const fault = (code, message) => Object.assign(new Error(message), { code });
 
 // The DevTools listener can start before its first page target is ready. Retry
 // only this read-only local discovery step, inside the original launch budget.
+/** @param {number} debugPort @param {{deadline?: number, isClosed?: () => boolean}} options */
 export async function discoverBrowserPageTarget(debugPort, { deadline, isClosed = () => false } = {}) {
   const endpoint = `http://127.0.0.1:${debugPort}/json/list`;
   let lastReason = 'No debuggable browser page target found.';

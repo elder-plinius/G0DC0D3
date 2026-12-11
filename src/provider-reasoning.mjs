@@ -31,6 +31,13 @@ export function stripReasoningPolicy(body) {
   return body;
 }
 
+/**
+ * @param {{model?: string, protocol: string, baseUrl?: string, tier?: string, inferenceStack?: string,
+ *   supportsReasoning?: boolean, modelMetadata?: {supportsReasoning?: boolean}}} provider
+ * @param {Record<string, unknown> & {output_config?: Record<string, unknown>,
+ *   extra_body?: {google?: Record<string, unknown>}, chat_template_kwargs?: Record<string, unknown>}} body
+ * @param {{effort?: string, reasoningCap?: string, allowThinking?: boolean}} [options]
+ */
 export function applyReasoningPolicy(provider, body, { effort, reasoningCap, allowThinking = true } = {}) {
   const model = String(provider.model || '');
   const supportsReasoning = Boolean(provider.modelMetadata?.supportsReasoning || provider.supportsReasoning)

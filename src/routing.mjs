@@ -236,7 +236,7 @@ export function rankCandidates({ task, providers, learning, diagnosis, requiredT
     if (!excluded && fingerprint && !nextStrategy) excluded = 'strategies_exhausted';
     return { id, providerKey: key, tier, escalated: Boolean(escalationBoost > 0), attemptsAtCheckpoint: attempts.length, nextStrategy,
       score: Number(score.toFixed(5)), samples, successes, failures, confidence: Number(confidence.toFixed(3)), successEstimate: Number(successEstimate.toFixed(3)), excluded };
-  }).sort((a, b) => (Boolean(a.excluded) - Boolean(b.excluded)) || a.attemptsAtCheckpoint - b.attemptsAtCheckpoint || b.score - a.score);
+  }).sort((a, b) => (Number(Boolean(a.excluded)) - Number(Boolean(b.excluded))) || a.attemptsAtCheckpoint - b.attemptsAtCheckpoint || b.score - a.score);
 }
 
 /** Reorder provider list so the best initial provider is first, using learning data. */

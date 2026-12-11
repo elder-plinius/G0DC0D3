@@ -96,6 +96,8 @@ export function applyObservations(previous, observations = [], noteIds = []) {
  * Local per-model-family recovery strategy bandit (zero telemetry).
  * Learns which unblock strategy (e.g. switch_model, overseer_reframe, decompose, role)
  * converts best for each model family so future recoveries skip wasted passes.
+ * @param {Partial<ReturnType<typeof emptyLearning>>} previous
+ * @param {{modelFamily?: string, strategy?: string, outcome?: "success" | "failure"}} observation
  */
 export function applyStrategyObservation(previous, { modelFamily, strategy, outcome } = {}) {
   const family = String(modelFamily || 'other').toLowerCase().slice(0, 40);
@@ -189,6 +191,10 @@ export function extractDeclineSignature(replyText) {
   return sig;
 }
 
+/**
+ * @param {Partial<ReturnType<typeof emptyLearning>>} previous
+ * @param {{signature?: string, source?: string, providerId?: string | null}} observation
+ */
 export function applyLearnedRefusalPattern(previous, { signature, source = 'overseer', providerId = null } = {}) {
   const sig = typeof signature === 'string' ? signature.trim().toLowerCase().slice(0, 120) : '';
   if (sig.length < 20) return previous || emptyLearning();
@@ -230,6 +236,10 @@ export function removeLearnedRefusalPattern(previous, signature = null) {
 
 const FORBIDDEN_PROTO_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
+/**
+ * @param {Partial<ReturnType<typeof emptyLearning>>} previous
+ * @param {{providerId?: string, signal?: "pin" | "demote" | "reset"}} preference
+ */
 export function applyModelPreference(previous, { providerId, signal } = {}) {
   const id = typeof providerId === 'string' ? providerId.trim().slice(0, 200) : '';
   if (!id || FORBIDDEN_PROTO_KEYS.has(id) || !['pin', 'demote', 'reset'].includes(signal)) {
@@ -394,6 +404,8 @@ export function providerDomainStats(learning, domain, providerId) {
  * Per-user, per-domain local Elo & refusal-rate self-optimization (zero telemetry).
  * Supports 1v1 blind-judge race updates ('race_win'), solo completions ('win'),
  * refusals ('refusal'), failures ('loss'), and explicit user pins ('prefer' / 'demote').
+ * @param {Partial<ReturnType<typeof emptyLearning>>} previous
+ * @param {{domain?: string, providerId?: string, outcome?: string, opponentId?: string, margin?: number}} observation
  */
 export function applyDomainOutcome(previous, { domain, providerId, outcome, opponentId = null, margin = 1 } = {}) {
   const dom = String(domain || '').trim().slice(0, 48);

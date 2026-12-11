@@ -14,6 +14,7 @@
   - `src/runtime-overseer-ops.mjs` (~1.4K LOC) — Model groups, Privacy/Permissions/Browser, Overseer/Overwatch/Advisor, `burnSession`, `purgeTask`, `resolveApproval`, `reportRefusal`.
   - `src/runtime-lifecycle.mjs` (~1.1K LOC) — `autoTitleTask`, `forkTask`, hybrid compaction, `rewindTask`, `submitMessage`, `addMessage` (in-place chronological autopilot rolling), Cron Scheduler.
 - **Providers, Context & Tooling:**
+  - `src/provider-sampling.mjs` owns sampling limits and compatibility. `src/provider-thinking.mjs` handles streamed and buffered reasoning tags. `src/gguf-library.mjs` shares model discovery and shard sizing with `src/local-engine.mjs`.
   - `src/providers.mjs` (barrel) → `src/providers-http.mjs` (`HttpProvider` for `anthropic`, `openai-responses`, `openai-chat`, protocol-whitelisted `draft()` sampling + `max_tokens`/`max_output_tokens` clamping) + `src/providers-cli.mjs` (Codex, Claude, Gemini, Antigravity, ACP, Copilot CLI bridges).
   - `src/context-builder.mjs` + `src/prompts.mjs` + `src/native-replay.mjs` — Byte-budgeted context assembly, turn-invariant KV-cache-stable `system` prompt under `nativePrefixStable` (with `detectedStack` & `projectGuidance` preserved in `buildVolatileStateTail()` across Turn 2+), bijective `reconcileNativeToolPairs()` matching both raw `call.id` and `${task.id}:${call.id}`.
   - `src/broker.mjs` + `src/tool-schema.mjs` + `src/permissions.mjs` + `src/runner.mjs` + `src/process-daemons.mjs` — Sandboxed foreground & background tool execution (Seatbelt/bwrap, loopback-only dev servers via `process.start`/`logs`/`stop`, read-only macOS Keychain `gh` auth when `network: true`), multimodal `repo.read` image inspection, `scopedPath`/`scopedSearchPath` (leading `./` & directory-prefix safe), JSON Schema contracts (optional `expectedHash`), 5 permission presets + `READ_ONLY_SHELL_ALLOW_RULES` + semantic `HARD_DENY_SHELL_RULES`.
@@ -39,6 +40,7 @@
   - `public/conclave-stage.js` (~1.1K) + `public/conclave.js` (~2.3K) — Conclave presets, demo state, radar & canvas stage drawers + Conclave arena UI & roster builder.
   - `public/autopilot-ui.js` — Right-click Autopilot dialog, live countdown banner, 15s 304-proof ticker, Twin profile & Loops cross-sync.
   - `public/dictation.js` — Voice Dictation 2.0 (pause-reset accumulation, `Intl.Segmenter` CJK words & spacing, boundary-safe segment dedupe, non-greedy number guard, Backspace & chat-switch isolation via `pointerdown` + `G0DDictation.flushAndStop()`, modal-safe `⌘⇧M` / `Esc`).
+  - `public/gguf-library.js` renders searchable local model rows for `public/loops.js`.
   - `public/loops.js`, `public/northstar.js`, `public/browser-live.js`, `public/themes.js`, `public/message-format.js`.
 - **Stylesheets (modularized by domain; flat duplicate workspace rules merged):**
   - `public/styles.css` — Design tokens & primitives.
