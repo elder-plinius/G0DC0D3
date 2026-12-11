@@ -951,7 +951,14 @@ body:not(:has(#task-workspace.hidden)) .app-header .details-button {
   border-radius: 8px;
   justify-content: center;
 }
-body:not(:has(#task-workspace.hidden)) .app-header .header-browser-btn:has(.browser-btn-tag:not(.hidden)),
+body:not(:has(#task-workspace.hidden)) .app-header .header-browser-btn:has(.browser-btn-tag:not(.hidden)) {
+  width: auto;
+  padding: 0 9px;
+  gap: 0;
+}
+body:not(:has(#task-workspace.hidden)) .app-header .header-browser-btn:has(.browser-btn-tag:not(.hidden)) > svg {
+  display: none;
+}
 body:not(:has(#task-workspace.hidden)) .app-header .header-conclave-btn:has(.conclave-btn-count:not(.hidden)) {
   width: auto;
   padding: 0 7px;
