@@ -1408,6 +1408,23 @@ try {
         assert.equal(layout.open && layout.fits, true, `${menu} must remain inside the 200% equivalent viewport`);
         assert.ok(layout.overflow <= 2, `${menu} must not overflow horizontally`);
       }
+      const localEffort = JSON.parse((await pool.evaluate(zoomSid, { expression: `JSON.stringify((() => {
+        const oldData = selectedData, oldLocal = state.localProviders;
+        try {
+          selectedData = { task: { providerId: 'other', pendingProviders: ['fixture-mlx'], effort: 'max' } };
+          state.localProviders = { registered: [{ id: 'fixture-mlx', stack: 'mlx',
+            effortHints: { fast: 'off', medium: 'medium', high: 'high', max: 'high' } }] };
+          toggleEffortPopover(true);
+          const menu = document.getElementById('effort-popover');
+          const max = menu.querySelector('[data-effort-choice="max"]');
+          const visible = max.textContent.includes('Same reasoning request as High') && max.getAttribute('aria-checked') === 'true';
+          const fits = menu.scrollWidth <= menu.clientWidth + 2;
+          selectedData.task.pendingProviders = [];
+          renderEffortPopover();
+          return visible && fits && !menu.textContent.includes('Same reasoning request');
+        } finally { selectedData = oldData; state.localProviders = oldLocal; toggleEffortPopover(false); }
+      })())` })).result);
+      assert.ok(localEffort, 'local reasoning hints follow the queued model and clear when switching back');
       await pool.closeSession(zoomSid).catch(() => {});
       return `Theme(${themePop.cardCount} cards) · ModelPicker(${modelPop.count}) · Project · GODMODƎ · 860×680 Settings(${dlg860.w}×${dlg860.h}, 0 overflow)`;
     });

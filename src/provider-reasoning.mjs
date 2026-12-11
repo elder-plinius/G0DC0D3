@@ -13,6 +13,26 @@ export function catalogReasoningEffort(supported, effort, cap) {
   return effective === 'fast' ? 'low' : effective === 'medium' ? undefined : 'high';
 }
 
+// Project only the reasoning part of a local request, using the same policy as
+// a turn. This is an upper bound, before context, owner and recovery limits.
+export function localEffortHints(provider) {
+  if (provider.tier !== 'local' || provider.protocol !== 'openai-chat' || provider.remoteInference ||
+      !['mlx', 'ollama', 'mlx-vlm', 'llamacpp', 'vllm'].includes(provider.inferenceStack)) return;
+  const hints = {};
+  for (const effort of ['fast', 'medium', 'high', 'max']) {
+    /** @type {Record<string, unknown> & {chat_template_kwargs?: Record<string, unknown>}} */
+    const body = { max_tokens: provider.maxOutputTokensCeiling };
+    applyReasoningPolicy(provider, body, { effort });
+    const tokens = body.reasoning_budget_tokens ?? body.thinking_token_budget ?? body.thinking_budget;
+    const level = body.reasoning_effort ?? body.chat_template_kwargs?.reasoning_effort;
+    const hint = body.chat_template_kwargs?.enable_thinking === false || level === 'none'
+      ? 'off' : tokens ?? level;
+    if (hint === undefined) return;
+    hints[effort] = hint;
+  }
+  return hints;
+}
+
 const REASONING_FIELDS = ['reasoning', 'reasoning_effort', 'thinking', 'extra_body',
   'chat_template_kwargs', 'enable_thinking', 'reasoning_budget', 'thinking_budget',
   'reasoning_budget_tokens', 'thinking_token_budget'];

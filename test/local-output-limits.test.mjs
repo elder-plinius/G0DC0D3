@@ -19,8 +19,10 @@ test('local registration honors and persists initial and maximum output limits',
   assert.equal(provider.maxOutputTokens, 2048);
   assert.equal(provider.maxOutputTokensCeiling, 4096);
   assert.equal(row.entry.maxOutputTokensCeiling, 4096);
+  assert.deepEqual(f.manager.list().registered[0].effortHints, { fast: 'off', medium: 'medium', high: 'high', max: 'high' });
   const saved = JSON.parse(await readFile(join(f.dataDir, 'local-providers.json'), 'utf8')).providers[0];
   assert.equal(saved.maxOutputTokensCeiling, 4096);
+  assert.equal(saved.effortHints, undefined);
   const restoredProviders = new Map();
   await createLocalProviderManager({ dataDir: f.dataDir, providers: restoredProviders });
   assert.equal(restoredProviders.get(row.id).maxOutputTokens, 2048);
@@ -45,4 +47,12 @@ test('invalid explicit local limits are rejected without replacing the connectio
   await f.manager.register({ ...input, maxOutputTokensCeiling: 512 });
   assert.equal(f.providers.get(row.id).maxOutputTokens, 512);
   assert.equal(f.providers.get(row.id).maxOutputTokensCeiling, 512);
+});
+
+test('local hints reflect connection ceilings and omit unknown models', async t => {
+  const { manager } = await fixture(t);
+  await manager.register({ ...input, stack: 'vllm', maxOutputTokens: 2048, maxOutputTokensCeiling: 4096 });
+  assert.deepEqual(manager.list().registered[0].effortHints, { fast: 'off', medium: 2048, high: 3840, max: 3840 });
+  const other = await manager.register({ ...input, model: 'opaque-fixture' });
+  assert.equal(manager.list().registered.find(p => p.id === other.id).effortHints, undefined);
 });
