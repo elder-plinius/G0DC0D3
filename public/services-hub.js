@@ -1164,15 +1164,11 @@ function renderOverseerEdge() {
     ? (data.selectedProvider?.label || s.providerId)
     : (isEnabled && !data.selectedProvider?.allowedByPolicy ? 'Blocked by Privacy Gate' : 'Idle · zero token cost');
   setText('#overseer-pop-sub', activeLabel);
-  const optLabel = p => `${p.label}${p.suitabilityTag ? ` · ${p.suitabilityTag}` : ''}${p.allowedByPolicy ? '' : ' (blocked)'}`;
-  const primaryOpts = [
-    '<option value="">None (Off)</option>',
-    ...providers.map(p => `<option value="${escapeHTML(p.id)}" ${p.id === s.providerId ? 'selected' : ''}>${escapeHTML(optLabel(p))}</option>`)
-  ].join('');
-  const backupOpts = [
-    '<option value="">Auto failover</option>',
-    ...providers.filter(p => p.id !== s.providerId).map(p => `<option value="${escapeHTML(p.id)}" ${p.id === s.backupProviderId ? 'selected' : ''}>${escapeHTML(optLabel(p))}</option>`)
-  ].join('');
+  const primaryProvider = s.providerId ? (providers.find(p => p.id === s.providerId) || data.selectedProvider || null) : null;
+  const backupProvider = s.backupProviderId ? (providers.find(p => p.id === s.backupProviderId) || data.backupProvider || null) : null;
+  const primaryLabel = primaryProvider?.label || s.providerId || 'Choose model…';
+  const backupLabel = backupProvider?.label || s.backupProviderId || 'Auto failover';
+  const brandSvgFor = id => (id && window.G0DModelIcons?.svg ? window.G0DModelIcons.svg(id, { size: 13 }) : '');
   const patternCount = (data.refusalPatterns || []).length;
   const stratCount = (data.strategyStats || []).length;
   const postures = Array.isArray(data.postures) && data.postures.length ? data.postures : [
@@ -1192,8 +1188,26 @@ function renderOverseerEdge() {
       <button type="button" class="button ${isEnabled ? 'button-secondary' : 'button-primary'} overseer-pop-switch" data-overseer-pop-toggle="${isEnabled ? 'off' : escapeHTML(topRecommended?.id || '')}" ${overseerBusy || (!isEnabled && !topRecommended) ? 'disabled' : ''}>${isEnabled ? 'Turn off' : topRecommended ? 'Enable' : 'No model'}</button>
     </div>
     <div class="overseer-pop-selects">
-      <label class="overseer-pop-field"><span>Primary Overseer</span><select id="overseer-pop-primary" ${overseerBusy ? 'disabled' : ''}>${primaryOpts}</select></label>
-      <label class="overseer-pop-field"><span>Backup Failover</span><select id="overseer-pop-backup" ${overseerBusy || !s.providerId ? 'disabled' : ''}>${backupOpts}</select></label>
+      <div class="overseer-pop-field">
+        <span>Primary Overseer</span>
+        <div class="overseer-model-picker-row">
+          <button type="button" class="overseer-model-btn" id="overseer-pop-primary" data-overseer-pick="primary" aria-haspopup="dialog" ${overseerBusy ? 'disabled' : ''}>
+            <span class="overseer-model-btn-left">${brandSvgFor(s.providerId)}<span class="overseer-model-btn-label">${escapeHTML(primaryLabel)}</span></span>
+            <span class="overseer-model-btn-caret" aria-hidden="true">⌄</span>
+          </button>
+          ${s.providerId ? `<button type="button" class="icon-button overseer-model-clear" data-overseer-clear="primary" title="Clear Primary Overseer (turn off)" aria-label="Clear Primary Overseer" ${overseerBusy ? 'disabled' : ''}>×</button>` : ''}
+        </div>
+      </div>
+      <div class="overseer-pop-field">
+        <span>Backup Failover</span>
+        <div class="overseer-model-picker-row">
+          <button type="button" class="overseer-model-btn" id="overseer-pop-backup" data-overseer-pick="backup" aria-haspopup="dialog" ${overseerBusy || !s.providerId ? 'disabled' : ''}>
+            <span class="overseer-model-btn-left">${brandSvgFor(s.backupProviderId)}<span class="overseer-model-btn-label">${escapeHTML(backupLabel)}</span></span>
+            <span class="overseer-model-btn-caret" aria-hidden="true">⌄</span>
+          </button>
+          ${s.backupProviderId ? `<button type="button" class="icon-button overseer-model-clear" data-overseer-clear="backup" title="Reset Backup to Auto failover" aria-label="Reset Backup Failover" ${overseerBusy ? 'disabled' : ''}>×</button>` : ''}
+        </div>
+      </div>
     </div>
     <div class="overseer-posture-wrap">
       <span class="overseer-posture-label">Supervision Mode</span>

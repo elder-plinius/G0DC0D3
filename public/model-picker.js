@@ -730,9 +730,11 @@ function renderModelPicker() {
   positionModelPicker();
 }
 
-async function openModelPicker(scope = selectedId, anchor = document.activeElement) {
+let pickerCustomSelect = null;
+async function openModelPicker(scope = selectedId, anchor = document.activeElement, custom = null) {
   if (typeof closeAllPopovers === 'function') closeAllPopovers();
   pickerScope = scope;
+  pickerCustomSelect = custom && typeof custom.onSelect === 'function' ? custom : null;
   pickerReturnFocus = anchor;
   pickerModels = [];
   pickerIndex = 0;
@@ -742,10 +744,11 @@ async function openModelPicker(scope = selectedId, anchor = document.activeEleme
   setText('#model-picker-error', '');
   pickerLoading = true;
   const pickerDlg = $('#model-picker');
+  if (pickerDlg) pickerDlg.classList.toggle('is-custom-picker', Boolean(pickerCustomSelect));
   if (pickerDlg && !pickerDlg.open) pickerDlg.showModal();
-  $('#composer-model').setAttribute('aria-expanded', 'true');
+  if (!pickerCustomSelect) $('#composer-model').setAttribute('aria-expanded', 'true');
   renderModelPicker();
-  syncPickerThermo();
+  if (!pickerCustomSelect) syncPickerThermo();
   $('#model-picker-search').focus();
   const activeApis = new Set((state.connectedApiProviders || []).filter(c => c.enabled !== false).map(c => c.provider));
   await Promise.all([
@@ -915,6 +918,13 @@ async function choosePickerModel(id) {
       if (!tempOk) { positionModelPicker(); return; }
     }
     if (!$('#model-picker')?.open) return;
+    if (pickerCustomSelect?.onSelect) {
+      const cb = pickerCustomSelect.onSelect;
+      pickerCustomSelect = null;
+      $('#model-picker').close();
+      await cb(targetId);
+      return;
+    }
     if (await selectModel(targetId)) {
       const fromSettings = $('#settings-dialog').open;
       if (!fromSettings) pickerReturnFocus = $('#composer-input');
@@ -1024,6 +1034,8 @@ $('#model-picker-results').addEventListener('drop', event => {
   if (typeof renderModelGroups === 'function' && $('#settings-dialog')?.open) renderModelGroups();
 });
 $('#model-picker').addEventListener('close', () => {
+  pickerCustomSelect = null;
+  $('#model-picker')?.classList.remove('is-custom-picker');
   $('#composer-model').setAttribute('aria-expanded','false');
   pickerReturnFocus?.focus({preventScroll:true});
 });

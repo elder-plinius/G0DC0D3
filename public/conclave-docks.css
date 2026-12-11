@@ -1027,6 +1027,66 @@ body[data-app-mode="godcode"] #composer-ultra-state {
 .header-shell-pill.is-shell-off:hover {
   opacity: 1;
 }
+.overseer-model-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.overseer-model-btn {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--control-line);
+  border-radius: 8px;
+  background: var(--panel-soft);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: .78rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  transition: background .14s ease, border-color .14s ease, box-shadow .16s ease;
+}
+.overseer-model-btn:hover:not(:disabled) {
+  background: var(--panel-raised);
+  border-color: color-mix(in srgb, var(--violet) 46%, var(--control-line));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--violet) 20%, transparent);
+}
+.overseer-model-btn:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+.overseer-model-btn-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+.overseer-model-btn-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.overseer-model-btn-caret {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.overseer-model-clear {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  border-radius: 7px;
+  flex-shrink: 0;
+}
+#model-picker.is-custom-picker .model-picker-thermo-col,
+#model-picker.is-custom-picker #model-picker-params {
+  display: none;
+}
 .network-popover {
   position: fixed;
   z-index: 60;

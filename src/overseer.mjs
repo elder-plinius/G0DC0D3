@@ -204,7 +204,7 @@ export function scoreOverseerSuitability(provider) {
     || /^(?:antigravity-cli|claude-code|codex-cli|gemini-cli|opencode-cli)(?:$|:)/i.test(String(provider?.id || ''))
   );
   const rank = (score, recommended, tag) => isCli
-    ? { score: Math.max(40, score - 25), recommended: false, tag: tag ? `${tag} · CLI (slower)` : 'CLI (slower)' }
+    ? { score: Math.max(40, score - 25), recommended: false, tag }
     : { score, recommended, tag };
   if (/neon[-_.]?4|gemini[-_.]?4[-_.]?neon/i.test(text)) return rank(100, true, 'Recommended · High-Agency');
   if (/abliterat(?:ion|ed)[-_.]?(?:abliterated[-_.]?)?(?:model[-_.]?)?large|glm[-_.]?5[-_.]?3.*(?:uncensored|abliterat|heretic)|deepseek[-_.]?v4.*(?:uncensored|abliterat|heretic)/i.test(text)) {
