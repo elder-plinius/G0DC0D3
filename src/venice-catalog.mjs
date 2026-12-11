@@ -50,7 +50,7 @@ export function createVeniceCatalog(providers, fetchCatalog = fetch, privacySett
         const id = prefix + entry.id;
         const limit = Number.isInteger(spec.maxCompletionTokens) && spec.maxCompletionTokens > 0 ? Math.min(200000, spec.maxCompletionTokens) : 16384;
         const constraints = {};
-        for (const key of ['temperature','top_p','max_tokens','seed','frequency_penalty','presence_penalty','top_k','min_p']) {
+        for (const key of ['temperature','top_p','max_tokens','seed','frequency_penalty','presence_penalty','repetition_penalty','top_k','min_p']) {
           const constraint = spec.constraints?.[key];
           if (!constraint || typeof constraint !== 'object') continue;
           constraints[key] = Object.fromEntries(['min','max','default'].filter(name => Number.isFinite(constraint[name])).map(name => [name,constraint[name]]));

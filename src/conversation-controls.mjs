@@ -1,8 +1,8 @@
 const fault = (code, message) => Object.assign(new Error(message), { code });
-export const parameterBounds = { temperature: [0, 2], top_p: [0, 1], max_tokens: [1, 200000], frequency_penalty: [-2, 2], presence_penalty: [-2, 2], seed: [0, 2147483647], top_k: [0, 1000], min_p: [0, 1] };
+export const parameterBounds = { temperature: [0, 2], top_p: [0, 1], max_tokens: [1, 200000], frequency_penalty: [-2, 2], presence_penalty: [-2, 2], repetition_penalty: [0.5, 2], seed: [0, 2147483647], top_k: [0, 1000], min_p: [0, 1] };
 
 const PROTOCOL_SUPPORTED_PARAMS = {
-  'openai-chat': new Set(['temperature', 'top_p', 'max_tokens', 'frequency_penalty', 'presence_penalty', 'seed', 'top_k', 'min_p']),
+  'openai-chat': new Set(['temperature', 'top_p', 'max_tokens', 'frequency_penalty', 'presence_penalty', 'repetition_penalty', 'seed', 'top_k', 'min_p']),
   'openai-responses': new Set(['temperature', 'top_p', 'max_tokens']),
   anthropic: new Set(['temperature', 'top_p', 'max_tokens']),
 };
@@ -17,7 +17,9 @@ export function parameterLimits(provider) {
     const effectiveMax = key === 'temperature' && protocol === 'anthropic' ? Math.min(maximum, 1) : maximum;
     const field = { min:minimum, max:effectiveMax, minSource:appRange ? 'app' : 'api', maxSource:appRange ? 'app' : 'api', supported:Boolean(protoAllowed?.has(key)) };
     const supportsExtendedSampling = provider?.baseUrl === 'https://api.venice.ai/api/v1' || provider?.tier === 'local' || /^(?:local|ollama):/.test(String(provider?.id || ''));
+    const supportsRepetitionPenalty = supportsExtendedSampling || provider?.baseUrl === 'https://openrouter.ai/api/v1';
     if (['top_k','min_p'].includes(key) && !supportsExtendedSampling) field.supported = false;
+    if (key === 'repetition_penalty' && !supportsRepetitionPenalty) field.supported = false;
     const constraint = metadata?.constraints?.[key];
     if (constraint && (!Number.isFinite(constraint.min) || !Number.isFinite(constraint.max) || constraint.min <= constraint.max)) {
       if (Number.isFinite(constraint.min) && constraint.min >= minimum && constraint.min <= effectiveMax) { field.min = constraint.min; field.minSource = 'model'; }
@@ -81,8 +83,11 @@ export function parametersFor(provider, input) {
     throw fault('UNSUPPORTED_PARAMETERS', 'These sampling controls require an API model (OpenAI, Anthropic, OpenRouter, Venice, Gemini, or local). CLI subscriptions use the Effort control and subscription settings instead.');
   }
   const supportsExtendedSampling = provider.baseUrl === 'https://api.venice.ai/api/v1' || provider.tier === 'local' || /^(?:local|ollama):/.test(String(provider.id || ''));
+  const supportsRepetitionPenalty = supportsExtendedSampling || provider.baseUrl === 'https://openrouter.ai/api/v1';
   if (('top_k' in parameters || 'min_p' in parameters) && !supportsExtendedSampling)
     throw fault('UNSUPPORTED_PARAMETERS', 'Top k and min p require a Venice connection.');
+  if ('repetition_penalty' in parameters && !supportsRepetitionPenalty)
+    throw fault('UNSUPPORTED_PARAMETERS', 'Repetition penalty requires a Venice, OpenRouter, or local connection.');
   const limits = parameterLimits(provider).fields;
   for (const [key, value] of Object.entries(parameters)) {
     if (!limits[key]?.supported) {

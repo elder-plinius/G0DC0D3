@@ -600,7 +600,7 @@ function hasIncompatibleSamplingParams(model, protocol, body) {
   if (!body || typeof body !== 'object') return false;
   const base = String(model || '').toLowerCase().split('/').pop().split(':').pop();
   if (/^(?:o1|o3|o4|gpt-[56])(?:$|[.-])/.test(base)) {
-    return ['temperature', 'top_p', 'frequency_penalty', 'presence_penalty', 'top_k', 'min_p'].some(k => body[k] !== undefined);
+    return ['temperature', 'top_p', 'frequency_penalty', 'presence_penalty', 'repetition_penalty', 'top_k', 'min_p'].some(k => body[k] !== undefined);
   }
   return protocol === 'anthropic' && body.temperature !== undefined && body.top_p !== undefined;
 }
@@ -609,7 +609,7 @@ function sanitizeSamplingParams(model, protocol, body) {
   if (!body || typeof body !== 'object') return body;
   const base = String(model || '').toLowerCase().split('/').pop().split(':').pop();
   if (/^(?:o1|o3|o4|gpt-[56])(?:$|[.-])/.test(base)) {
-    for (const k of ['temperature', 'top_p', 'frequency_penalty', 'presence_penalty', 'top_k', 'min_p']) delete body[k];
+    for (const k of ['temperature', 'top_p', 'frequency_penalty', 'presence_penalty', 'repetition_penalty', 'top_k', 'min_p']) delete body[k];
   } else if (protocol === 'anthropic' && body.temperature !== undefined && body.top_p !== undefined) {
     delete body.top_p;
   }

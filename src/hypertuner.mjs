@@ -263,7 +263,7 @@ export function clampProfileToProvider(profile, provider, manualGeneration = {},
       skipped.push(`${key}:provider_default`);
       continue;
     }
-    if (samplingLocked && ['temperature', 'top_p', 'top_k', 'min_p', 'frequency_penalty', 'presence_penalty'].includes(key)) {
+    if (samplingLocked && ['temperature', 'top_p', 'top_k', 'min_p', 'frequency_penalty', 'presence_penalty', 'repetition_penalty'].includes(key)) {
       skipped.push(`${key}:reasoning_locked`);
       continue;
     }
@@ -303,17 +303,18 @@ export function clampProfileToProvider(profile, provider, manualGeneration = {},
     generation: { ...applied, ...manual },
     applied,
     skipped,
-    manualOverride: Object.keys(manual).some(k => ['temperature', 'top_p', 'min_p', 'top_k', 'frequency_penalty', 'presence_penalty'].includes(k)),
+    manualOverride: Object.keys(manual).some(k => ['temperature', 'top_p', 'min_p', 'top_k', 'frequency_penalty', 'presence_penalty', 'repetition_penalty'].includes(k)),
   };
 }
 
-const CONTINUOUS_TUNABLE_KEYS = Object.freeze(['temperature', 'top_p', 'min_p', 'frequency_penalty', 'presence_penalty']);
+const CONTINUOUS_TUNABLE_KEYS = Object.freeze(['temperature', 'top_p', 'min_p', 'frequency_penalty', 'presence_penalty', 'repetition_penalty']);
 const EXPLORE_JITTER = Object.freeze({
   temperature: 0.025,
   top_p: 0.012,
   min_p: 0.012,
   frequency_penalty: 0.02,
   presence_penalty: 0.02,
+  repetition_penalty: 0.015,
 });
 
 function round3(v) {

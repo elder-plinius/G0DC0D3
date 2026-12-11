@@ -3,12 +3,14 @@ const generationFields = [
   ['temperature', 'Temperature', 0, 2, 'any'], ['top_p', 'Top p', 0, 1, 'any'],
   ['max_tokens', 'Output token limit', 1, 200000, 1], ['seed', 'Seed', 0, 2147483647, 1],
   ['frequency_penalty', 'Frequency penalty', -2, 2, 'any'], ['presence_penalty', 'Presence penalty', -2, 2, 'any'],
+  ['repetition_penalty', 'Repetition penalty', 0.5, 2, 'any'],
   ['top_k', 'Top k · Venice', 0, 1000, 1], ['min_p', 'Min p · Venice', 0, 1, 'any'],
 ];
 const parameterDescriptions = {
   temperature: ['Response variety', 'Focused', 'Varied', .7], top_p: ['Probability sampling', 'Narrow', 'Broad', 1],
   max_tokens: ['Maximum response length', 'Shorter', 'Longer', 4096], seed: ['Repeatability hint', '', '', 42],
-  frequency_penalty: ['Reduce repeated wording', 'Encourage', 'Discourage', 0], presence_penalty: ['Encourage new topics', 'Familiar', 'New', 0],
+  frequency_penalty: ['Additive penalty per repeat (0 = neutral)', 'Encourage', 'Discourage', 0], presence_penalty: ['Encourage new topics', 'Familiar', 'New', 0],
+  repetition_penalty: ['Multiplicative repeat damping (1.0 = neutral)', 'Allow repeats', 'Stronger damping', 1],
   top_k: ['Candidate token pool', 'Fewer', 'More', 40], min_p: ['Minimum relative probability', 'Open', 'Selective', .05],
 };
 // Range controls are a coarse input method. The named number input is always
