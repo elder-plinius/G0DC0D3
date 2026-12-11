@@ -33,7 +33,12 @@ test('runner recomputes the mean, gates mandatory checks and matches exact works
 
 test('benchmark CLI sends the task to a separate judge and records verification independently', async t => {
   const dir = await fs.mkdtemp(path.join(tmpdir(), 'g0d-grade-'));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  let app;
+  t.after(async () => {
+    // Windows keeps SQLite files locked until the runtime closes.
+    try { await app?.close(); }
+    finally { await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
+  });
   const prompt = 'Explain the contents of WORKSPACE.md in one sentence.';
   const objectives = [];
   const provider = (id, respond) => ({
@@ -46,8 +51,7 @@ test('benchmark CLI sends the task to a separate judge and records verification 
     return JSON.stringify({ scores: [row(5), row(5, 1)], overallScore: 99, passed: true });
   });
   const providers = new Map([candidate, judge].map(p => [p.id, p]));
-  const app = await createApp({ dataDir: path.join(dir, 'runtime'), providers, auth: false, startScheduler: false });
-  t.after(() => app.close());
+  app = await createApp({ dataDir: path.join(dir, 'runtime'), providers, auth: false, startScheduler: false });
   const url = await app.listen(0);
   const suite = path.join(dir, 'suite.json');
   const base = { prompt, rubric, requiredDeliverables: ['WORKSPACE.md'] };
