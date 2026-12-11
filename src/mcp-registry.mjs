@@ -604,7 +604,7 @@ export async function probeMcpServer(server, timeoutMs = 15000, { privacy = null
         params: {
           protocolVersion: '2024-11-05',
           capabilities: {},
-          clientInfo: { name: 'G0DM0D3', version: '0.4.0' },
+          clientInfo: { name: 'G0DM0D3', version: '0.4.1' },
         },
       }) + '\n');
     } catch (err) {
@@ -745,7 +745,7 @@ export async function callMcpServerTool(server, toolName, toolArgs = {}, { timeo
         params: {
           protocolVersion: '2024-11-05',
           capabilities: {},
-          clientInfo: { name: 'G0DM0D3', version: '0.4.0' },
+          clientInfo: { name: 'G0DM0D3', version: '0.4.1' },
         },
       }) + '\n');
     } catch (err) {

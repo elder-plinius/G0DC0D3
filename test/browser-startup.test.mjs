@@ -38,11 +38,11 @@ test('a stalled discovery request can recover within the existing launch deadlin
 test('discovery honors deadline and never continues after session closure', async t => {
   const f = await fixture(t, (_req, res) => res.end('[]'));
   await assert.rejects(discoverBrowserPageTarget(f.port, { deadline: Date.now() + 80 }), { code: 'BROWSER_LAUNCH_TIMEOUT' });
-  const before = f.count();
-  await assert.rejects(discoverBrowserPageTarget(f.port, { deadline: Date.now() + 1000, isClosed: () => true }), { code: 'BROWSER_CLOSED' });
-  assert.equal(f.count(), before);
-  await assert.rejects(discoverBrowserPageTarget(f.port, { deadline: Date.now() + 1000, isClosed: () => f.count() > before }), { code: 'BROWSER_CLOSED' });
-  assert.equal(f.count(), before + 1);
+  const f2 = await fixture(t, (_req, res) => res.end('[]'));
+  await assert.rejects(discoverBrowserPageTarget(f2.port, { deadline: Date.now() + 1000, isClosed: () => true }), { code: 'BROWSER_CLOSED' });
+  assert.equal(f2.count(), 0);
+  await assert.rejects(discoverBrowserPageTarget(f2.port, { deadline: Date.now() + 1000, isClosed: () => f2.count() > 0 }), { code: 'BROWSER_CLOSED' });
+  assert.equal(f2.count(), 1);
 });
 
 for (const [name, status, body] of [['HTTP rejection', 403, ''], ['malformed JSON', 200, '{'], ['wrong shape', 200, '{}']]) {
