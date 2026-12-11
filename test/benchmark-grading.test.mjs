@@ -5,7 +5,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import test from 'node:test';
+import http from 'node:http';
 import { missingDeliverables, scoreGrade } from '../bench/grade.mjs';
+import { planAttempts, summarizeAttempts } from '../bench/reliability.mjs';
 import { createApp } from '../src/server.mjs';
 
 const rubric = ['Correct result', 'Clear explanation'];
@@ -31,6 +33,26 @@ test('runner recomputes the mean, gates mandatory checks and matches exact works
   assert.deepEqual(missingDeliverables(['notes/README.md', 'readme.md'], ['README.md', './notes/README.md']), ['README.md']);
 });
 
+test('reliability keeps missing grades, timeouts and partial groups out of complete comparisons', () => {
+  const cases = [{ id: 'alpha' }, { id: 'beta' }, { id: 'gamma' }];
+  for (const n of [0, 1.2, 6, NaN]) assert.throws(() => planAttempts(cases, n));
+  assert.throws(() => planAttempts([{ id: 'slow', budget: { timeoutMs: -1 } }]));
+  for (const id of ['ALPHA', 'summary', '']) assert.throws(() => planAttempts([...cases, { id }]));
+  const plan = planAttempts(cases, 3);
+  const records = plan.slice(0, 8).map(({ item, attempt }, i) => ({
+    id: item.id, attempt, durationMs: (i + 1) * 10, recoveries: i === 0 ? 1 : 0,
+    status: i === 5 ? 'timed_out' : 'completed',
+    hasRequirements: item.id !== 'alpha', requirementsMet: i !== 5,
+    grade: { passed: [true, true, true, false, true, null, true, true][i] },
+  }));
+  const rollup = summarizeAttempts(plan, records);
+  assert.deepEqual(rollup.graded, { passed: 6, failed: 1, unknown: 2, completeCases: 2, all: 1, any: 2, mixed: 1 });
+  assert.deepEqual(rollup.requirements, { passed: 4, failed: 1, unknown: 4, completeCases: 1, all: 1, any: 1, mixed: 0 });
+  assert.deepEqual(rollup.candidateMs, { p50: 40, p95: 80 });
+  assert.deepEqual([rollup.planned, rollup.recorded, rollup.remaining, rollup.timedOut, rollup.withRecovery], [9, 8, 1, 1, 1]);
+  assert.throws(() => summarizeAttempts(plan, [...records, records[0]]));
+});
+
 test('benchmark CLI sends the task to a separate judge and records verification independently', async t => {
   const dir = await fs.mkdtemp(path.join(tmpdir(), 'g0d-grade-'));
   let app;
@@ -41,9 +63,13 @@ test('benchmark CLI sends the task to a separate judge and records verification 
   });
   const prompt = 'Explain the contents of WORKSPACE.md in one sentence.';
   const objectives = [];
+  const candidateIds = new Set();
   const provider = (id, respond) => ({
     id, label: id, kind: 'http', available: true, directChat: true,
-    async turn(context) { return { type: 'message', text: respond(context.task.objective), finish: 'done' }; },
+    async turn(context) {
+      if (id === 'candidate') candidateIds.add(context.task.id);
+      return { type: 'message', text: respond(context.task.objective), finish: 'done' };
+    },
   });
   const candidate = provider('candidate', () => 'It is the benchmark workspace.');
   const judge = provider('judge', objective => {
@@ -63,17 +89,60 @@ test('benchmark CLI sends the task to a separate judge and records verification 
       '--url', url, '--suite', suite, '--out-dir', output, '--providers', 'candidate', ...args,
     ], { timeout: 60000 });
     const [report] = await fs.readdir(output);
-    return JSON.parse(await fs.readFile(path.join(output, report, 'summary.json'), 'utf8')).results;
+    const summary = JSON.parse(await fs.readFile(path.join(output, report, 'summary.json'), 'utf8'));
+    assert.deepEqual((await fs.readdir(path.join(output, report))).sort(),
+      ['summary.json', ...summary.results.map(r => r.file)].sort());
+    return summary;
   };
   await assert.rejects(run('--grader', 'candidate'), /outside --providers/);
-  const [checksOnly] = await run('--limit', '1');
+  const repeated = await run('--limit', '1', '--effort', 'high', '--attempts', '2');
+  assert.deepEqual(repeated.results.map(r => [r.attempt, r.effort, r.file]), [[1, 'high', 'ok.1.json'], [2, 'high', 'ok.2.json']]);
+  assert.equal(repeated.reliability.requirements.all, 1);
+  assert.equal(candidateIds.size, 2, 'each attempt starts a new task');
+  assert.equal(repeated.reliability.graded.unknown, 2);
+  const [checksOnly] = repeated.results;
   assert.equal(checksOnly.grade.passed, null);
   assert.equal(checksOnly.grade.skipped, true);
   assert.equal(objectives.length, 0);
-  const results = await run('--grader', 'judge');
+  const { results, reliability, suiteSha256 } = await run('--grader', 'judge');
+  assert.equal(suiteSha256, repeated.suiteSha256);
+  assert.equal(reliability.graded.passed, 1);
+  assert.equal(reliability.graded.failed, 1);
   assert.equal(objectives.length, 2);
   assert.ok(objectives.every(text => text.includes(prompt)));
   assert.deepEqual(results.map(r => r.grade.passed), [true, false]);
   assert.deepEqual(results.map(r => r.requirementsMet), [true, false]);
   assert.ok(results.every(r => r.graderProvider === 'judge' && r.gradingMs >= 0 && r.grade.overallScore === 5));
+});
+
+test('a stalled turn is cancelled, leaves no grade and survives a later API failure in the report', async () => {
+  const dir = await fs.mkdtemp(path.join(tmpdir(), 'g0d-stall-'));
+  let cancelled = 0, created = 0;
+  const server = http.createServer((req, res) => {
+    req.resume();
+    if (req.url === '/api/tasks/slow/run') return; // Never send headers.
+    if (req.url === '/api/tasks/slow/cancel') cancelled++;
+    if (req.url === '/api/tasks' && ++created > 1) res.statusCode = 503;
+    res.end(JSON.stringify({ task: { id: 'slow' } }));
+  });
+  try {
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const suite = path.join(dir, 'suite.json');
+    await fs.writeFile(suite, JSON.stringify([{ id: 'stall', prompt: 'Wait', requiredDeliverables: ['result.json'], budget: { timeoutMs: 300 } }]));
+    await assert.rejects(promisify(execFile)(process.execPath, [
+      '--import', './test/helpers/isolated-home.mjs', 'bench/godmode-benchmark.mjs',
+      '--url', `http://127.0.0.1:${server.address().port}`, '--suite', suite, '--out-dir', dir,
+      '--providers', 'candidate', '--grader', 'judge', '--attempts', '2',
+    ], { timeout: 30000 }), /HTTP 503/);
+    assert.deepEqual([cancelled, created], [1, 2]);
+    const folder = (await fs.readdir(dir)).find(name => name.startsWith('godmode-'));
+    const { results, reliability } = JSON.parse(await fs.readFile(path.join(dir, folder, 'summary.json'), 'utf8'));
+    assert.deepEqual([reliability.timedOut, reliability.recorded, reliability.remaining], [1, 1, 1]);
+    assert.equal(reliability.requirements.failed, 1);
+    assert.equal(results[0].grade.passed, null);
+  } finally {
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5 });
+  }
 });

@@ -5,6 +5,8 @@
  * collects deliverables + journal telemetry, and passes deliverables blindly to an autograder. */
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
+import { createHash } from 'node:crypto';
+import { planAttempts, summarizeAttempts } from './reliability.mjs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -23,6 +25,8 @@ function parseArgs(argv) {
     providers: null,
     graderProvider: null,
     limit: Infinity,
+    attempts: 1,
+    effort: 'medium',
     skipGrade: false,
   };
   for (let i = 0; i < argv.length; i++) {
@@ -32,9 +36,15 @@ function parseArgs(argv) {
     else if (a === '--out-dir' && argv[i + 1]) opts.outDir = path.resolve(argv[++i]);
     else if (a === '--providers' && argv[i + 1]) opts.providers = argv[++i].split(',').map(s => s.trim()).filter(Boolean);
     else if (a === '--grader' && argv[i + 1]) opts.graderProvider = argv[++i];
-    else if (a === '--limit' && argv[i + 1]) opts.limit = Math.max(1, Number(argv[++i]) || 1);
+    else if (a === '--limit') opts.limit = Number(argv[++i]);
+    else if (a === '--attempts') opts.attempts = Number(argv[++i]);
+    else if (a === '--effort') opts.effort = argv[++i];
     else if (a === '--skip-grade') opts.skipGrade = true;
+    else throw new Error(`Invalid or incomplete benchmark option: ${a}`);
   }
+  if (opts.limit !== Infinity && (!Number.isSafeInteger(opts.limit) || opts.limit < 1)) throw new Error('Choose a positive integer for --limit.');
+  if (opts.providers?.length === 0) throw new Error('Specify at least one candidate with --providers.');
+  if (!['fast', 'medium', 'high', 'max'].includes(opts.effort)) throw new Error('Choose --effort fast, medium, high or max.');
   return opts;
 }
 
@@ -46,24 +56,23 @@ async function seedEphemeralConfig(tmpDir) {
   try { await fs.cp(path.join(prodDir, '.vault'), path.join(tmpDir, '.vault'), { recursive: true }); } catch {}
 }
 
+function apiAt(baseUrl) {
+  return async (route, method = 'GET', body = null, signal = AbortSignal.timeout(30000)) => {
+    const res = await fetch(`${baseUrl}${route}`, {
+      method, signal,
+      headers: { origin: baseUrl, 'x-g0d-request': '1', ...(body ? { 'content-type': 'application/json' } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    const text = await res.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch {}
+    if (!res.ok) throw new Error(`HTTP ${res.status} on ${method} ${route}: ${json?.error || text.slice(0, 200)}`);
+    return json;
+  };
+}
+
 async function createClient(explicitUrl) {
-  if (explicitUrl) {
-    return {
-      api: async (route, method = 'GET', body = null) => {
-        const res = await fetch(`${explicitUrl}${route}`, {
-          method,
-          headers: { origin: explicitUrl, 'x-g0d-request': '1', ...(body ? { 'content-type': 'application/json' } : {}) },
-          ...(body ? { body: JSON.stringify(body) } : {}),
-        });
-        const text = await res.text();
-        let json = null;
-        try { json = JSON.parse(text); } catch {}
-        if (!res.ok) throw new Error(`HTTP ${res.status} on ${method} ${route}: ${json?.error || text.slice(0, 200)}`);
-        return json;
-      },
-      close: async () => {},
-    };
-  }
+  if (explicitUrl) return { api: apiAt(explicitUrl), close: async () => {} };
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'g0d-bench-run-'));
   await seedEphemeralConfig(tmpDir);
   const appBin = path.resolve('dist/G0DM0D3.app/Contents/MacOS/G0DM0D3');
@@ -72,18 +81,7 @@ async function createClient(explicitUrl) {
   const app = await createApp({ dataDir: tmpDir, auth: false, startScheduler: false, keychain });
   const baseUrl = await app.listen(0);
   return {
-    api: async (route, method = 'GET', body = null) => {
-      const res = await fetch(`${baseUrl}${route}`, {
-        method,
-        headers: { origin: baseUrl, 'x-g0d-request': '1', ...(body ? { 'content-type': 'application/json' } : {}) },
-        ...(body ? { body: JSON.stringify(body) } : {}),
-      });
-      const text = await res.text();
-      let json = null;
-      try { json = JSON.parse(text); } catch {}
-      if (!res.ok) throw new Error(`HTTP ${res.status} on ${method} ${route}: ${json?.error || text.slice(0, 200)}`);
-      return json;
-    },
+    api: apiAt(baseUrl),
     close: async () => {
       await app.close().catch(() => {});
       await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
@@ -106,15 +104,25 @@ async function listWorkspaceFiles(rootDir, rel = '') {
 async function runTask(api, id, timeoutMs, pollMs) {
   const route = `/api/tasks/${encodeURIComponent(id)}`;
   const deadline = Date.now() + timeoutMs;
-  await api(`${route}/run`, 'POST', {});
+  const signal = AbortSignal.timeout(timeoutMs);
+  let interval = 100;
   let detail;
-  do {
-    detail = await api(route);
-    if (['completed', 'failed', 'cancelled', 'blocked', 'waiting_input', 'paused_budget'].includes(detail.task?.status)) return detail;
-    await new Promise(resolve => setTimeout(resolve, Math.min(pollMs, Math.max(0, deadline - Date.now()))));
-  } while (Date.now() < deadline);
+  try {
+    await api(`${route}/run`, 'POST', {}, signal);
+    do {
+      detail = await api(route, 'GET', null, signal);
+      if (['completed', 'failed', 'cancelled', 'blocked', 'waiting_input', 'paused', 'paused_budget'].includes(detail.task?.status)) return detail;
+      await new Promise(resolve => setTimeout(resolve, Math.min(interval, Math.max(0, deadline - Date.now()))));
+      interval = Math.min(pollMs, interval * 2);
+    } while (Date.now() < deadline);
+  } catch (err) {
+    if (!signal.aborted) {
+      await api(`${route}/cancel`, 'POST', {}).catch(() => {});
+      throw err;
+    }
+  }
   await api(`${route}/cancel`, 'POST', {});
-  return { ...detail, task: { ...detail.task, status: 'timed_out' } };
+  return { ...detail, task: { ...detail?.task, status: 'timed_out' } };
 }
 
 function finalResponse(detail) {
@@ -151,8 +159,8 @@ async function gradeDeliverable(api, graderProvider, testCase, wsDir, finalText,
     title: `Autograde ${testCase.id}`,
     providerIds: [graderProvider],
     persona: 'focused',
-    effort: 'medium',
-    policy: { maxCalls: 4 },
+    effort: 'medium', contextMode: 'clean',
+    policy: { maxCalls: 4, learning: false },
   });
   const gid = created.task?.id || created.id;
   const detail = await runTask(api, gid, 90000, 1200);
@@ -164,10 +172,12 @@ async function gradeDeliverable(api, graderProvider, testCase, wsDir, finalText,
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
-  const suiteRaw = JSON.parse(await fs.readFile(opts.suite, 'utf8'));
+  const source = await fs.readFile(opts.suite);
+  const suiteRaw = JSON.parse(source.toString('utf8'));
   const cases = (Array.isArray(suiteRaw) ? suiteRaw : suiteRaw.cases || []).slice(0, opts.limit);
   if (!cases.length) throw new Error(`No cases found in ${opts.suite}`);
 
+  const plan = planAttempts(cases, opts.attempts);
   const client = await createClient(opts.url);
   try {
     const health = await client.api('/api/health');
@@ -195,31 +205,46 @@ async function main() {
     await fs.mkdir(reportDir, { recursive: true });
 
     const results = [];
-    for (const c of cases) {
-      const started = Date.now();
+    const summaryPath = path.join(reportDir, 'summary.json');
+    const manifest = {
+      version: health.version, commit: health.commit, waterfall, graderProvider,
+      suiteSha256: createHash('sha256').update(source).digest('hex'),
+      caseIds: cases.map(c => c.id), attempts: opts.attempts, effort: opts.effort,
+    };
+    // Keep a usable report even if a later provider or the runner stops.
+    async function checkpoint() {
+      const report = { ...manifest, reliability: summarizeAttempts(plan, results), results };
+      await fs.writeFile(summaryPath + '.tmp', JSON.stringify(report, null, 2));
+      await fs.rename(summaryPath + '.tmp', summaryPath);
+    }
+    await checkpoint();
+    console.log(`Report: ${summaryPath} · ${plan.length} planned attempts`);
+    for (const { item: c, attempt, file } of plan) {
       const wsDir = await fs.mkdtemp(path.join(os.tmpdir(), `g0d-bench-${c.id}-`));
-      await fs.writeFile(path.join(wsDir, 'WORKSPACE.md'), `# Benchmark Workspace (${c.id})\n`, 'utf8');
       try {
+        await fs.writeFile(path.join(wsDir, 'WORKSPACE.md'), `# Benchmark Workspace (${c.id})\n`, 'utf8');
         const created = await client.api('/api/tasks', 'POST', {
           sourcePath: wsDir, autoRun: false,
-          objective: c.prompt,
+          objective: c.prompt, effort: opts.effort, contextMode: 'clean',
           title: `Bench: ${c.id}`,
           providerIds: waterfall,
           execution: { enabled: true, network: false, timeoutMs: 30000 },
           permissionRules: [{ action: 'allow', tool: 'process.run', pattern: '*' }],
-          policy: { maxCalls: c.budget?.maxCalls || 35, maxAttempts: 10 },
+          policy: { maxCalls: c.budget?.maxCalls || 35, maxAttempts: 10, learning: false },
         });
         const taskId = created.task?.id || created.id;
-        const taskDetail = await runTask(client.api, taskId, c.budget?.timeoutMs || 420000, 2000);
+        const started = Date.now();
+        const taskDetail = await runTask(client.api, taskId, c.budget?.timeoutMs ?? 420000, 2000);
         const durationMs = Date.now() - started;
         const events = taskDetail.events || [];
         const finalText = finalResponse(taskDetail)?.response.text || '';
-        const workDir = taskDetail?.task?.workspace || wsDir;
-        const producedFiles = await listWorkspaceFiles(workDir);
+        const workDir = taskDetail.task.workspace || created.task?.workspace || wsDir;
+        const finished = turnFinished(taskDetail.task);
+        const producedFiles = finished ? await listWorkspaceFiles(workDir) : [];
         const required = c.requiredDeliverables || [];
         const missing = missingDeliverables(producedFiles, required);
         const checkResults = [];
-        for (const cmd of (c.verificationCommands || [])) {
+        for (const cmd of (finished ? c.verificationCommands || [] : [])) {
           try {
             const { stdout } = await execFileAsync('sh', ['-lc', cmd], { cwd: workDir, timeout: 30000 });
             checkResults.push({ cmd, exitCode: 0, stdout: stdout.slice(0, 500) });
@@ -228,10 +253,12 @@ async function main() {
           }
         }
 
-        const requirementsMet = turnFinished(taskDetail.task) && !missing.length && checkResults.every(x => x.exitCode === 0);
+        const requirementsMet = finished && !missing.length && checkResults.every(x => x.exitCode === 0);
         let grade = { ...ungraded(opts.skipGrade ? 'Grading skipped.' : 'No independent grader.'), skipped: true };
         let gradingMs = 0;
-        if (graderProvider) {
+        if (!finished) {
+          grade = ungraded('Candidate did not finish. Verification and grading skipped.');
+        } else if (graderProvider) {
           const gradingStarted = Date.now();
           if (events.some(e => e.type === 'model.response' && e.data?.providerId === graderProvider)
               || taskDetail.task.providerId === graderProvider) {
@@ -247,30 +274,33 @@ async function main() {
         }
 
         const record = {
-          id: c.id,
+          id: c.id, attempt, file,
+          effort: taskDetail.task.effort ?? created.task?.effort ?? null,
+          hasRequirements: Boolean(required.length || c.verificationCommands?.length),
           category: c.category,
           status: taskDetail?.task?.status || 'unknown',
-          calls: taskDetail?.task?.calls || 0,
+          calls: taskDetail.task.calls ?? null,
           budget: c.budget?.maxCalls || 35,
           recoveries: taskDetail?.task?.recoveries || 0,
           switches: events.filter(e => e.type === 'model.switched').length,
-          candidateProvider: taskDetail.task.providerId, graderProvider,
+          candidateProvider: taskDetail.task.providerId ?? created.task?.providerId ?? null, graderProvider,
           durationMs, gradingMs, requirementsMet, missing,
           deliverablesMatched: `${required.length - missing.length}/${required.length}`,
-          checksPassed: `${checkResults.filter(x => x.exitCode === 0).length}/${checkResults.length}`,
+          checksPassed: `${checkResults.filter(x => x.exitCode === 0).length}/${c.verificationCommands?.length || 0}`,
           statusView: taskDetail?.task?.statusView || null,
           grade,
         };
+        await fs.writeFile(path.join(reportDir, file), JSON.stringify({ record, producedFiles, checkResults }, null, 2));
         results.push(record);
-        await fs.writeFile(path.join(reportDir, `${c.id}.json`), JSON.stringify({ record, producedFiles, checkResults }, null, 2));
-        console.log(`[${record.status.toUpperCase()}] ${c.id} · calls=${record.calls}/${record.budget} · rec=${record.recoveries} · sw=${record.switches} · files=${record.deliverablesMatched} · checks=${record.checksPassed} · grade=${grade.overallScore ?? 'n/a'} (${Math.round(record.durationMs / 1000)}s)`);
+        await checkpoint();
+        console.log(`[${record.status.toUpperCase()}] ${c.id} · attempt ${attempt}/${opts.attempts} · calls=${record.calls}/${record.budget} · rec=${record.recoveries} · sw=${record.switches} · files=${record.deliverablesMatched} · checks=${record.checksPassed} · grade=${grade.overallScore ?? 'n/a'} (${Math.round(record.durationMs / 1000)}s)`);
       } finally {
         await fs.rm(wsDir, { recursive: true, force: true }).catch(() => {});
       }
     }
 
-    const summaryPath = path.join(reportDir, 'summary.json');
-    await fs.writeFile(summaryPath, JSON.stringify({ version: health.version, commit: health.commit, waterfall, graderProvider, results }, null, 2));
+    const { graded, requirements, timedOut } = summarizeAttempts(plan, results);
+    console.log(`Cases passing every attempt · graded ${graded.all}/${graded.completeCases} complete cases · requirements ${requirements.all}/${requirements.completeCases} complete cases · timeouts ${timedOut}`);
     console.log(`\nReport written -> ${summaryPath}`);
   } finally {
     await client.close();

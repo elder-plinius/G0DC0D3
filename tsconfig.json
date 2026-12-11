@@ -41,6 +41,7 @@
     "scripts/release-policy.mjs",
     "public/gguf-library.js",
     "bench/grade.mjs",
+    "bench/reliability.mjs",
     "bin/g0d.mjs"
   ]
 }
