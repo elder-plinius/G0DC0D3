@@ -245,7 +245,9 @@ export async function checkForUpdates({
   } catch {
     throw Object.assign(new Error('GitHub Releases returned invalid JSON.'), { status: 502, code: 'UPDATE_CHECK_BAD_JSON' });
   }
-  if (!release || typeof release !== 'object' || release.draft || release.prerelease) {
+  const tagName = String(release?.tag_name || '').trim();
+  const parsedLatest = parseSemver(tagName);
+  if (!release || typeof release !== 'object' || release.draft || release.prerelease || parsedLatest?.prerelease) {
     return {
       checkedAt: new Date().toISOString(),
       currentVersion: normalizedCurrent,
@@ -263,12 +265,10 @@ export async function checkForUpdates({
       etag: responseEtag,
     };
   }
-  const tagName = String(release.tag_name || '').trim();
-  const parsedLatest = parseSemver(tagName);
   if (!parsedLatest) {
     throw Object.assign(new Error('Latest release tag is not a valid semantic version.'), { status: 502, code: 'UPDATE_CHECK_BAD_VERSION' });
   }
-  const latestVersion = `${parsedLatest.major}.${parsedLatest.minor}.${parsedLatest.patch}${parsedLatest.prerelease ? `-${parsedLatest.prerelease}` : ''}`;
+  const latestVersion = `${parsedLatest.major}.${parsedLatest.minor}.${parsedLatest.patch}`;
   const cmp = compareSemver(latestVersion, normalizedCurrent);
   const updateAvailable = cmp > 0;
   const status = cmp > 0 ? 'update_available' : cmp < 0 ? 'ahead' : 'up_to_date';

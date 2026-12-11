@@ -4,14 +4,14 @@
 
 ## 1. Apple Developer ID Signing & Notarization Secrets (Required for Public Release Tags)
 
-`release.yml` is fail-closed for macOS release builds and aborts if signing/notarization secrets are missing (local dev builds via `npm run desktop:build` still use ad-hoc signing). Configure these **7 repository secrets** in GitHub (**Settings → Secrets and variables → Actions**):
+`release.yml` is fail-closed for macOS release builds and aborts if signing/notarization secrets are missing (local dev builds via `npm run desktop:build` still use ad-hoc signing). Configure the signing and notarization inputs in GitHub (**Settings → Secrets and variables → Actions**):
 
 | Secret | Description |
 | :--- | :--- |
 | `MACOS_CERT_P12_BASE64` | Base64-encoded Developer ID Application `.p12` certificate (`base64 -i cert.p12 \| pbcopy`) |
 | `MACOS_CERT_PASSWORD` | Password used when exporting the `.p12` certificate |
 | `MACOS_SIGN_IDENTITY` | Exact signing identity string, e.g. `Developer ID Application: Your Name (TEAMID)` |
-| `MACOS_KEYCHAIN_PASSWORD` | Random password for the ephemeral CI signing keychain |
+| `MACOS_KEYCHAIN_PASSWORD` | Optional password override for the ephemeral CI signing keychain |
 | `APPLE_ID` | Apple Developer account email used by `xcrun notarytool` |
 | `APPLE_TEAM_ID` | 10-character Apple Developer Team ID |
 | `APPLE_APP_PASSWORD` | App-specific password generated at `appleid.apple.com` |
@@ -43,6 +43,8 @@ Before the first Keychain migration release, use a disposable macOS account to t
 
 ## 4. Development Prereleases
 
-`allow_unsigned_macos` is permitted only through manual dispatch with `prerelease=true` and a prerelease version/tag, for example `0.3.10-dev.1` / `v0.3.10-dev.1`. All version files must match. Prerelease tags must be explicitly marked as prereleases. Development assets receive a warning in the release notes and `--latest=false`; they are not stable update candidates. This option cannot bypass signing for a stable version, even if the GitHub prerelease checkbox is selected.
+Use manual dispatch with `prerelease=true` and a matching `-dev` or `-dev.N` version and tag (for example `0.4.1-dev.1` and `v0.4.1-dev.1`) to enable `allow_unsigned_macos`. All prereleases are excluded from the latest channel. The Mac packages use ad-hoc signing only if Apple inputs are unavailable and this development option was selected.
 
-Published releases are immutable through this workflow. Fix a bad release with a new version; do not replace its assets. If manually dispatching against an existing tag, check out its exact commit. The workflow rejects tag/build commit mismatches.
+The preflight job resolves the version once and checks input availability before the test matrix. It passes only the version and signing mode to later jobs. When Apple inputs are present, both architectures must pass final DMG verification even if the development option was selected. A failed signing or notarization attempt stops publication.
+
+Published assets are immutable. Publish a new version for corrections. A manual dispatch using an existing tag must run against the same commit as that tag.

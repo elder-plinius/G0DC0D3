@@ -47,8 +47,10 @@ test('release workflow and package-macos.sh enforce fail-closed Developer ID sig
   assert.match(releaseYml, /G0D_REQUIRE_SIGNED_RELEASE:\s*(?:'1'|\$\{\{\s*steps\.cert\.outputs\.require_signed\s*\}\})/);
   assert.match(releaseYml, /require_signed=1/);
   assert.match(releaseYml, /allow_unsigned_macos:[\s\S]*?default:\s*false/);
-  assert.match(releaseYml, /Refusing to publish an ad-hoc build/);
-  assert.match(releaseYml, /Refusing to publish an unnotarized build/);
+  assert.match(releaseYml, /verify:\s+needs: preflight/);
+  assert.match(releaseYml, /if: needs\.preflight\.outputs\.mac_signing != 'adhoc'/);
+  assert.match(releaseYml, /if \[ "\$MAC_SIGNING" = "adhoc" \]; then\s+printf/);
+  assert.match(releaseYml, /--prerelease --latest=false/);
   assert.match(pkgSh, /Authority=Developer ID Application:/);
   assert.match(pkgSh, /TeamIdentifier=\[A-Z0-9\]\{10\}/);
   assert.match(pkgSh, /spctl --assess --type execute/);
