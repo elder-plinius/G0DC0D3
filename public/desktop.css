@@ -937,6 +937,7 @@ body:not(:has(#task-workspace.hidden)) .app-header .header-actions {
   gap: 4px;
 }
 body:not(:has(#task-workspace.hidden)) .app-header .header-airgap-pill,
+body:not(:has(#task-workspace.hidden)) .app-header .header-shell-pill,
 body:not(:has(#task-workspace.hidden)) .app-header .header-split-btn,
 body:not(:has(#task-workspace.hidden)) .app-header .header-viz-btn,
 body:not(:has(#task-workspace.hidden)) .app-header .header-conclave-btn,
@@ -950,7 +951,8 @@ body:not(:has(#task-workspace.hidden)) .app-header .details-button {
   border-radius: 8px;
   justify-content: center;
 }
-body:not(:has(#task-workspace.hidden)) .app-header .header-airgap-pill > span,
+body:not(:has(#task-workspace.hidden)) .app-header .header-airgap-pill > span:not(.header-cap-dot),
+body:not(:has(#task-workspace.hidden)) .app-header .header-shell-pill > span:not(.header-cap-dot),
 body:not(:has(#task-workspace.hidden)) .app-header .header-split-btn > span,
 body:not(:has(#task-workspace.hidden)) .app-header .header-viz-btn > span,
 body:not(:has(#task-workspace.hidden)) .app-header .header-conclave-btn > span:not(.conclave-btn-count),

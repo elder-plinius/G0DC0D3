@@ -16,8 +16,8 @@ import {
 
 /** Start a conversation without importing or granting access to a project. */
 export async function createConversationTask(runtime, dataDir, input = {}) {
-  if (Object.keys(input).some(key => !['objective', 'title', 'providerIds', 'persona', 'effort', 'contextMode', 'policy', 'answerRace', 'ultraplinian', 'generation', 'planMode', 'permissionRules', 'attachments'].includes(key)))
-    throw Object.assign(new Error('Conversations accept objective, title, providerIds, persona, effort, contextMode, policy, generation, planMode, permissionRules, attachments, ultraplinian and an optional answer race.'), { code: 'INVALID_CONVERSATION' });
+  if (Object.keys(input).some(key => !['objective', 'title', 'providerIds', 'persona', 'effort', 'contextMode', 'policy', 'answerRace', 'ultraplinian', 'generation', 'planMode', 'permissionRules', 'attachments', 'execution'].includes(key)))
+    throw Object.assign(new Error('Conversations accept objective, title, providerIds, persona, effort, contextMode, policy, generation, planMode, permissionRules, attachments, execution, ultraplinian and an optional answer race.'), { code: 'INVALID_CONVERSATION' });
   const objectiveLimit = typeof input.objective === 'string' && input.objective.includes('<attached_file ') ? 500000 : 250000;
   if (typeof input.objective !== 'string' || !input.objective.trim() || input.objective.length > objectiveLimit)
     throw Object.assign(new Error(`A message of 1–${objectiveLimit} characters is required.`), { code: 'INVALID_CONVERSATION' });
@@ -35,7 +35,9 @@ export async function createConversationTask(runtime, dataDir, input = {}) {
     return await runtime.createTask({
       title: input.title, objective: input.objective, workspace, workspaceKind: 'conversation',
       providers: providerIds, persona: input.persona, ...(input.effort !== undefined ? { effort: input.effort } : {}), ...(input.contextMode !== undefined ? { contextMode: input.contextMode } : {}), answerRace: input.answerRace, generation: input.generation, policy: { requestTimeoutMs: 600000, ...input.policy },
-      execution: { enabled: false, network: false }, checks: [], acceptance: { mode: 'owner' }, planMode: Boolean(input.planMode),
+      execution: input.execution && typeof input.execution === 'object'
+        ? { enabled: Boolean(input.execution.enabled), network: Boolean(input.execution.enabled && input.execution.network), timeoutMs: Number.isInteger(input.execution.timeoutMs) ? input.execution.timeoutMs : 30000 }
+        : { enabled: false, network: false }, checks: [], acceptance: { mode: 'owner' }, planMode: Boolean(input.planMode),
       ...(input.permissionRules !== undefined ? { permissionRules: input.permissionRules } : {}),
       ...(input.attachments !== undefined ? { attachments: input.attachments } : {}),
       ...(input.ultraplinian ? { ultraplinian: true } : {}),

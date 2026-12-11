@@ -424,7 +424,8 @@ class CdpSession {
         if (!isLoopbackHost(url.hostname)) return;
         const port = Number(url.port || (url.protocol === 'https:' ? 443 : 80));
         if (port === this.debugPort || port === this.networkProxy?.port || BLOCKED_LOOPBACK_DAEMON_PORTS.has(port)) throw fault('SSRF_BLOCKED', 'Restricted local browser destination.');
-        if (!this.topLevelIsLoopback && !this.explicitLoopbackNavPending) throw fault('SSRF_BLOCKED', 'External pages cannot connect to loopback services.');
+        const manualHeadedBlank = !this.headless && (!this.lastUrl || this.lastUrl === 'about:blank') && !request?.headers?.origin && !request?.headers?.referer;
+        if (!this.topLevelIsLoopback && !this.explicitLoopbackNavPending && !manualHeadedBlank) throw fault('SSRF_BLOCKED', 'External pages cannot connect to loopback services.');
         const origin = request?.headers?.origin;
         if (typeof origin === 'string') {
           try { if (!isLoopbackHost(new URL(origin).hostname)) throw new Error('external origin'); }
@@ -707,7 +708,10 @@ class CdpSession {
             allowed = false;
             blockedErr = fault('SSRF_BLOCKED', 'Blocked browser request targeting Chromium DevTools debug port.');
           } else if (isMainFrameDoc) {
-            const allowLoopbackNav = this.explicitLoopbackNavPending || this.topLevelIsLoopback;
+            const reqHdrs = params?.request?.headers || {};
+            const hasExternalRef = Boolean(reqHdrs.Referer || reqHdrs.referer || reqHdrs.Origin || reqHdrs.origin);
+            const manualHeadedBlank = !this.headless && (!this.lastUrl || this.lastUrl === 'about:blank') && !hasExternalRef;
+            const allowLoopbackNav = this.explicitLoopbackNavPending || this.topLevelIsLoopback || manualHeadedBlank;
             if (!allowLoopbackNav) {
               allowed = false;
               blockedErr = fault('SSRF_BLOCKED', 'Blocked redirect or cross-origin navigation from external page to loopback host.');

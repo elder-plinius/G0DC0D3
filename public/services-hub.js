@@ -1049,17 +1049,37 @@ function syncSecurityPostureChrome(privacyData = null) {
   const denyLen = Array.isArray(s.scopeDeny) ? s.scopeDeny.length : 0;
   const hasScope = allowLen > 0 || denyLen > 0;
   const activeTask = selectedData?.task || null;
+  const savedPrefs = typeof RecoveryUI !== 'undefined' && typeof RecoveryUI.preferences === 'function' ? RecoveryUI.preferences() : {};
+  const shellEnabled = activeTask
+    ? Boolean(activeTask.execution?.enabled)
+    : Boolean(state.executionAvailable && savedPrefs.executionEnabled !== false);
   const shellNetOn = Boolean(!isAirgap && activeTask?.execution?.enabled && activeTask?.execution?.network);
   if (headerAirgap) {
     headerAirgap.classList.remove('hidden');
     headerAirgap.classList.toggle('is-airgap', isAirgap);
+    headerAirgap.classList.toggle('is-web-on', !isAirgap);
     headerAirgap.classList.toggle('is-net-full', shellNetOn);
-    setText('#header-network-label', isAirgap ? 'Airgap' : shellNetOn ? 'Net ON' : 'Web');
+    headerAirgap.setAttribute('aria-pressed', String(!isAirgap));
+    setText('#header-network-label', isAirgap ? 'Airgap' : 'Web');
     headerAirgap.title = isAirgap
-      ? 'Local-Only Airgap active — cloud, web, and browser egress blocked. Click to manage.'
-      : shellNetOn
-        ? 'Web, Browser, and Shell command network enabled for this chat. Click to manage.'
-        : 'Web search & Browser enabled (shell command network off). Click to manage.';
+      ? 'Web & Browser OFF (Local-Only Airgap) — click to enable, right-click for options'
+      : 'Web & Browser ON — click to toggle Airgap, right-click for network options';
+  }
+  const headerShell = $('#header-shell-pill');
+  if (headerShell) {
+    headerShell.classList.toggle('hidden', !state.executionAvailable);
+    headerShell.classList.toggle('is-shell-on', shellEnabled);
+    headerShell.classList.toggle('is-shell-net', shellEnabled && shellNetOn);
+    headerShell.classList.toggle('is-shell-off', !shellEnabled);
+    headerShell.setAttribute('aria-pressed', String(shellEnabled));
+    setText('#header-shell-label', shellEnabled ? (shellNetOn ? 'Shell+Net' : 'Shell') : 'Shell off');
+    headerShell.title = !state.executionAvailable
+      ? 'Sandboxed shell unavailable on this host'
+      : shellEnabled
+        ? (shellNetOn
+          ? 'Sandboxed Shell ON (with network) — click to turn off, right-click for network options'
+          : 'Sandboxed Shell ON (network off) — click to turn off, right-click for network options')
+        : 'Sandboxed Shell OFF — click to enable (remembered for new chats)';
   }
   const webToggle = $('#net-pop-web');
   if (webToggle) webToggle.checked = !isAirgap;
@@ -1169,7 +1189,7 @@ function renderOverseerEdge() {
         <span class="svc-dot ${data.ready ? 'svc-connected' : isEnabled ? 'svc-blocked' : 'svc-muted'}" aria-hidden="true"></span>
         <strong>${data.ready ? 'Overseer Active' : isEnabled ? 'Blocked by Privacy' : 'Overseer Off'}</strong>
       </div>
-      <button type="button" class="button ${isEnabled ? 'button-secondary' : 'button-primary'} overseer-pop-switch" data-overseer-pop-toggle="${isEnabled ? 'off' : escapeHTML(topRecommended?.id || '')}" ${overseerBusy || (!isEnabled && !topRecommended) ? 'disabled' : ''}>${isEnabled ? 'Turn off' : topRecommended ? 'Enable Auto' : 'No model'}</button>
+      <button type="button" class="button ${isEnabled ? 'button-secondary' : 'button-primary'} overseer-pop-switch" data-overseer-pop-toggle="${isEnabled ? 'off' : escapeHTML(topRecommended?.id || '')}" ${overseerBusy || (!isEnabled && !topRecommended) ? 'disabled' : ''}>${isEnabled ? 'Turn off' : topRecommended ? 'Enable' : 'No model'}</button>
     </div>
     <div class="overseer-pop-selects">
       <label class="overseer-pop-field"><span>Primary Overseer</span><select id="overseer-pop-primary" ${overseerBusy ? 'disabled' : ''}>${primaryOpts}</select></label>
