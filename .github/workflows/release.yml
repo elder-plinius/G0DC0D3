@@ -93,14 +93,13 @@ jobs:
         run: ./scripts/build-windows.ps1
 
       - name: Run full test, smoke, deep browser & self-opt suites
-        if: runner.os != 'Windows'
         shell: bash
-        run: npm test && npm run typecheck && npm run smoke && npm run smoke:deep && npm run bench:self-opt
-
-      - name: Run full test, smoke, deep browser & self-opt suites (Windows)
-        if: runner.os == 'Windows'
-        shell: bash
-        run: node --import ./test/helpers/isolated-home.mjs --test --test-concurrency=2 test/*.test.mjs && npm run typecheck && npm run smoke && npm run smoke:deep && npm run bench:self-opt
+        run: |
+          npm run ${{ runner.os == 'Linux' && 'test' || 'test:two-workers' }}
+          npm run typecheck
+          npm run smoke
+          npm run smoke:deep
+          npm run bench:self-opt
 
   build-macos:
     name: Package macOS (${{ matrix.arch }})
