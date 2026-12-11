@@ -1,7 +1,6 @@
 #!/usr/bin/env node
-/* Long-form evaluation release gate:
- * Measures correctness, completeness, user interventions, wall time, and call cost
- * across previously failing scenarios under comparable explicit budgets. */
+/* Scripted runtime regression checks. They measure observable invariants and
+ * call counts. There is no live model or semantic quality judge in this gate. */
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
@@ -23,16 +22,18 @@ async function runCase(id, title, budget, fn) {
   const started = Date.now();
   try {
     const metrics = await fn(budget);
+    assert.ok(Number.isInteger(metrics.calls) && metrics.calls >= 0 && metrics.calls <= budget,
+      `Expected a measured call count within the budget of ${budget}`);
     return {
       id,
       title,
       passed: true,
-      correctness: metrics.correctness ?? 1,
-      completeness: metrics.completeness ?? 1,
-      interventions: metrics.interventions ?? 0,
-      calls: metrics.calls ?? 0,
+      correctness: null,
+      completeness: null,
+      interventions: metrics.interventions,
+      calls: metrics.calls,
       budget,
-      recoveries: metrics.recoveries ?? 0,
+      recoveries: metrics.recoveries,
       durationMs: Date.now() - started,
       detail: metrics.detail || 'ok',
     };
@@ -41,12 +42,12 @@ async function runCase(id, title, budget, fn) {
       id,
       title,
       passed: false,
-      correctness: 0,
-      completeness: 0,
-      interventions: 0,
-      calls: 0,
+      correctness: null,
+      completeness: null,
+      interventions: null,
+      calls: null,
       budget,
-      recoveries: 0,
+      recoveries: null,
       durationMs: Date.now() - started,
       detail: err?.message || String(err),
     };
@@ -95,7 +96,7 @@ export async function runLongFormEval() {
               text: 'Writing README.md and verify.test.mjs.',
               calls: [
                 { id: 'fb1', name: 'repo.write', args: { path: 'README.md', content: '# Verified Deliverable\nCompleted after recovery.\n' } },
-                { id: 'fb2', name: 'repo.write', args: { path: 'verify.test.mjs', content: "import test from 'node:test';\nimport assert from 'node:assert/strict';\ntest('deliverable', () => { assert.equal(2 + 2, 4); });\n" } },
+                { id: 'fb2', name: 'repo.write', args: { path: 'verify.test.mjs', content: "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { readFileSync } from 'node:fs';\ntest('deliverable', () => { assert.match(readFileSync('README.md', 'utf8'), /Completed after recovery/); });\n" } },
               ],
             };
           }
@@ -126,6 +127,9 @@ export async function runLongFormEval() {
 
         assert.equal(final.status, 'completed');
         assert.ok(final.calls <= 16, `Expected verified deliverable in <= 16 calls, took ${final.calls}`);
+        assert.equal(await fs.readFile(path.join(final.workspace, 'README.md'), 'utf8'), '# Verified Deliverable\nCompleted after recovery.\n');
+        assert.ok(ops.some(op => op.name === 'process.run' && op.args.command === 'node --test verify.test.mjs'
+          && op.status === 'succeeded' && op.result.exitCode === 0), 'Expected a successful check of the deliverable');
         assert.ok(events.some(e => e.type === 'recovery.coached'), 'Expected bounded coaching before switch');
         assert.ok(events.some(e => e.type === 'model.switched'), 'Expected model switch after repeated observations');
         assert.equal(statusView.phase, 'completed');
@@ -192,6 +196,9 @@ export async function runLongFormEval() {
         assert.equal(events.some(e => e.type === 'recovery.coached'), false, 'Useful research must have 0 false coaching warnings');
         assert.equal(statusView.completionLedger.taskKind, 'research');
         assert.ok(statusView.completionLedger.observationCount >= 12);
+        const reads = ops.filter(op => op.name === 'repo.read' && op.status === 'succeeded');
+        assert.deepEqual(reads.map(op => op.result.content).sort(),
+          Array.from({ length: 12 }, (_, i) => `# Doc ${i + 1}\nUnique finding ${(i + 1) * 17}.\n`).sort());
         return {
           calls: final.calls,
           recoveries: final.recoveries,
@@ -220,10 +227,14 @@ export async function runLongFormEval() {
         label: 'Steady',
         kind: 'scripted',
         available: true,
-        async turn() {
+        async turn(context) {
           calls += 1;
           if (calls === 1) {
             return { type: 'tool', text: '', calls: [{ id: 'w1', name: 'repo.write', args: { path: 'notes.md', content: 'part 1\n' } }] };
+          }
+          if (calls === 2) {
+            runtime.pause(context.task.id);
+            return { type: 'tool', calls: [{ id: 'late', name: 'repo.write', args: { path: 'notes.md', content: 'stale' } }] };
           }
           return { type: 'message', text: 'Finished cleanly after resume.' };
         },
@@ -267,13 +278,18 @@ export async function runLongFormEval() {
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         });
+        const paused = await runtime.run(task.id);
+        assert.equal(paused.status, 'paused');
+        runtime.resume(task.id);
         const final = await runtime.run(task.id);
         assert.equal(final.status, 'completed');
         assert.equal(final.policy.maxCalls, budget, 'Explicit budget must remain unchanged');
+        assert.equal(await fs.readFile(path.join(final.workspace, 'notes.md'), 'utf8'), 'part 1\n');
+        assert.equal(runtime.getOperations(task.id).filter(op => op.name === 'repo.write').length, 1);
         return {
           calls: final.calls,
           recoveries: final.recoveries,
-          interventions: 1,
+          interventions: 2,
           detail: `OUTCOME_UNKNOWN guarded, reconciled, completed in ${final.calls} calls (budget=${budget})`,
         };
       } finally {
@@ -323,18 +339,20 @@ export async function runLongFormEval() {
       const ctx = buildContext({ task, history, files: [], snapshotHash: 's1' });
       assert.equal(ctx.manifest.retentionOwner, 'context-builder');
       const catMsgs = catalogMessages(ctx, { enableTools: true });
-      assert.equal(catMsgs.filter(m => m.role === 'tool').length, 15);
       const aliases = { forward: new Map([['repo.read', 'repo__read']]) };
       const replay = buildNativeReplay({ protocol: 'openai-chat', providerId: 'p1', context: ctx, aliases, formatUserContent: t => t });
       assert.ok(replay, 'buildNativeReplay must succeed when context-builder preserves tool pairs');
-      assert.equal(replay.messages.filter(m => m.role === 'tool').length, 15);
-      return { calls: 1, recoveries: 0, interventions: 0, detail: 'retentionOwner=context-builder, 15/15 catalog & native replay pairs intact' };
+      for (const messages of [catMsgs, replay.messages]) {
+        const pairs = messages.filter(m => m.role === 'tool').map(m => [m.tool_call_id, JSON.parse(m.content).path]);
+        assert.deepEqual(pairs, calls.map(c => [c.id, c.args.path]));
+      }
+      return { calls: 0, recoveries: 0, interventions: 0, detail: 'retentionOwner=context-builder, 15/15 catalog & native replay pairs intact' };
     }
   ));
 
   const passed = results.filter(r => r.passed).length;
   const failed = results.length - passed;
-  const totalCalls = results.reduce((acc, r) => acc + r.calls, 0);
+  const totalCalls = failed ? null : results.reduce((acc, r) => acc + r.calls, 0);
   const totalDurationMs = results.reduce((acc, r) => acc + r.durationMs, 0);
   return { results, passed, failed, totalCalls, totalDurationMs };
 }
