@@ -234,15 +234,13 @@ test('Conclave Power #5: Headless Chromium E2E — Replay 4x scrub, Formations U
 
     await pool.open(sid, { url: root + '/', viewport: { width: 1440, height: 900 }, waitMs: 900 }, { privacy: { localOnly: false } });
     for (let i = 0; i < 60; i++) {
-      const ready = (await pool.evaluate(sid, { expression: `Boolean(window.G0DConclave?.open)` })).result;
+      const ready = (await pool.evaluate(sid, { expression: `Boolean(window.G0DConclave?.open && window.G0DApp && !refreshing && document.querySelector('#connection.online'))` })).result;
       if (ready === 'true') break;
       await new Promise(r => setTimeout(r, 200));
     }
     await pool.evaluate(sid, {
-      expression: `(() => { window.__PP_ERRS = []; window.addEventListener('error', e => window.__PP_ERRS.push(e.message)); window.addEventListener('unhandledrejection', e => window.__PP_ERRS.push(String(e.reason))); return true; })()`
+      expression: `(() => { document.querySelectorAll('dialog[open]').forEach(d => d.close()); window.__PP_ERRS = []; window.addEventListener('error', e => window.__PP_ERRS.push(e.message)); window.addEventListener('unhandledrejection', e => window.__PP_ERRS.push(String(e.reason))); return true; })()`
     });
-    const dlgs = JSON.parse((await pool.evaluate(sid, { expression: `[...document.querySelectorAll('dialog[open]')].map(d => d.id)` })).result);
-    if (dlgs.length) await pool.act(sid, { action: 'press', key: 'Escape', waitMs: 200 }, { privacy: { localOnly: false } });
 
     // Open Conclave in completed Demo Swarm (tick 4) to test ★ MVP, Est. Cost & Replay 4x
     await pool.evaluate(sid, { expression: `window.G0DConclave.open({ demo: true, demoTick: 4 }); true;` });

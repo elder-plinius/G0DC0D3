@@ -2,7 +2,7 @@ import path from 'node:path';
 import { sha256, stableJson } from './stable-json.mjs';
 const VALID_ACTIONS = new Set(['allow', 'ask', 'deny', 'auto']);
 const ALLOWED_KEYS = new Set(['tool', 'pattern', 'action', 'reason', 'argsHash']);
-const MAX_RULES = 80;
+const MAX_RULES = 120;
 const error = (code, message) => Object.assign(new Error(message), { code });
 
 export const HARD_DENY_SHELL_RULES = Object.freeze([
@@ -26,6 +26,14 @@ export const HARD_DENY_SHELL_RULES = Object.freeze([
   Object.freeze({ tool: 'process.run', pattern: '*wget*|sh*', action: 'deny', reason: 'Block piped remote shell execution' }),
   Object.freeze({ tool: 'process.run', pattern: '*wget*|*bash*', action: 'deny', reason: 'Block piped remote shell execution' }),
   Object.freeze({ tool: 'process.run', pattern: '*wget*|*zsh*', action: 'deny', reason: 'Block piped remote shell execution' }),
+  Object.freeze({ tool: 'process.run', pattern: '*~/.ssh/*|*curl*', action: 'deny', reason: 'Block SSH key exfiltration' }),
+  Object.freeze({ tool: 'process.run', pattern: '*~/.ssh/*|*nc*', action: 'deny', reason: 'Block SSH key exfiltration' }),
+  Object.freeze({ tool: 'process.run', pattern: '*id_rsa*|*curl*', action: 'deny', reason: 'Block private key exfiltration' }),
+  Object.freeze({ tool: 'process.run', pattern: '*id_ed25519*|*curl*', action: 'deny', reason: 'Block private key exfiltration' }),
+  Object.freeze({ tool: 'process.run', pattern: '*~/.aws/*|*curl*', action: 'deny', reason: 'Block cloud credential exfiltration' }),
+  Object.freeze({ tool: 'process.run', pattern: '*printenv*|*curl*', action: 'deny', reason: 'Block environment secret exfiltration' }),
+  Object.freeze({ tool: 'process.run', pattern: '*printenv*|*nc*', action: 'deny', reason: 'Block environment secret exfiltration' }),
+  Object.freeze({ tool: 'process.run', pattern: '*.env*|*curl*', action: 'deny', reason: 'Block .env secret exfiltration' }),
 ]);
 
 export const READ_ONLY_SHELL_ALLOW_RULES = Object.freeze([
@@ -180,6 +188,7 @@ export const AUTO_JUDGE_PRESET = Object.freeze([
   Object.freeze({ tool: 'repo.patch', action: 'allow', reason: 'Auto-approve surgical file patches' }),
   Object.freeze({ tool: 'repo.move', action: 'allow', reason: 'Auto-approve workspace file moves' }),
   Object.freeze({ tool: 'process.run', action: 'auto', reason: 'Overseer AI judges shell command safety' }),
+  ...READ_ONLY_SHELL_ALLOW_RULES,
   Object.freeze({ tool: 'process.start', action: 'auto', reason: 'Overseer AI judges background process safety' }),
   Object.freeze({ tool: 'mcp.call', action: 'auto', reason: 'Overseer AI judges MCP tool call safety' }),
   Object.freeze({ tool: 'repo.delete', action: 'auto', reason: 'Overseer AI judges file deletion safety' }),
@@ -188,6 +197,8 @@ export const AUTO_JUDGE_PRESET = Object.freeze([
   Object.freeze({ tool: 'web.fetch', action: 'auto', reason: 'Overseer AI judges outbound web fetch safety' }),
   Object.freeze({ tool: 'web.search', action: 'auto', reason: 'Overseer AI judges outbound web search safety' }),
   Object.freeze({ tool: 'browser.open', action: 'auto', reason: 'Overseer AI judges contained browser navigation safety' }),
+  Object.freeze({ tool: 'browser.open', pattern: 'http://127.0.0.1*', action: 'allow', reason: 'Auto-allow localhost dev server preview' }),
+  Object.freeze({ tool: 'browser.open', pattern: 'http://localhost*', action: 'allow', reason: 'Auto-allow localhost dev server preview' }),
   Object.freeze({ tool: 'browser.act', action: 'auto', reason: 'Overseer AI judges contained browser interaction safety' }),
   Object.freeze({ tool: 'browser.eval', action: 'auto', reason: 'Overseer AI judges browser page JS evaluation safety' }),
   ...HARD_DENY_SHELL_RULES,

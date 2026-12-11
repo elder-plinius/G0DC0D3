@@ -999,34 +999,52 @@ export class RuntimeTurnsMixin {
                 effectiveAction = 'ask';
                 effectiveReason = 'AI Screened mode: enable an Overseer model in Settings → Autonomy & Tuning (or the sidebar Overseer button) for AI risk judging, or confirm manually.';
               } else {
-                this._emitStream(id, {
-                  type: 'permission.screening',
-                  callId: call.id,
-                  tool: call.name,
-                  target: perm.target,
-                  overseerProviderId: overseer.provider.id,
-                });
-                const verdict = await judgePermissionRisk({
-                  provider: overseer.provider,
-                  backupProviders: overseer.backupProviders,
-                  toolName: call.name,
-                  args: call.args || {},
-                  target: perm.target,
-                  objective: permTask.objective,
-                  customInstructions: overseer.settings.customInstructions,
-                  ...this.outboundOptions(),
-                  signal: controller.signal
-                });
-                if (!this._current(id, epoch, controller.signal)) break;
-                effectiveAction = verdict.decision;
-                effectiveReason = verdict.reason || effectiveReason;
-                if (verdict.decision === 'allow') {
+                if (!this._autoPermissionCache) this._autoPermissionCache = new Map();
+                let taskCache = this._autoPermissionCache.get(id);
+                if (!taskCache) { taskCache = new Map(); this._autoPermissionCache.set(id, taskCache); }
+                const cacheKey = `${overseer.provider.id}:${call.name}:${sha256(stableJson(call.args || {}))}`;
+                const cached = taskCache.get(cacheKey);
+                if (cached && (Date.now() - cached.at) < 10 * 60 * 1000) {
+                  effectiveAction = 'allow';
+                  effectiveReason = `${cached.reason} (cached)`;
                   const approvedPayload = {
                     callId: call.id, tool: call.name, target: perm.target,
-                    overseerProviderId: verdict.providerId, reason: effectiveReason
+                    overseerProviderId: cached.providerId, reason: effectiveReason, cached: true
                   };
                   this.store.appendEvent(id, 'permission.auto_approved', approvedPayload);
                   this._emitStream(id, { type: 'permission.auto_approved', ...approvedPayload });
+                } else {
+                  this._emitStream(id, {
+                    type: 'permission.screening',
+                    callId: call.id,
+                    tool: call.name,
+                    target: perm.target,
+                    overseerProviderId: overseer.provider.id,
+                  });
+                  const verdict = await judgePermissionRisk({
+                    provider: overseer.provider,
+                    backupProviders: overseer.backupProviders,
+                    toolName: call.name,
+                    args: call.args || {},
+                    target: perm.target,
+                    objective: permTask.objective,
+                    customInstructions: overseer.settings.customInstructions,
+                    ...this.outboundOptions(),
+                    signal: controller.signal
+                  });
+                  if (!this._current(id, epoch, controller.signal)) break;
+                  effectiveAction = verdict.decision;
+                  effectiveReason = verdict.reason || effectiveReason;
+                  if (verdict.decision === 'allow') {
+                    if (taskCache.size >= 64) taskCache.delete(taskCache.keys().next().value);
+                    taskCache.set(cacheKey, { decision: 'allow', reason: effectiveReason, providerId: verdict.providerId, at: Date.now() });
+                    const approvedPayload = {
+                      callId: call.id, tool: call.name, target: perm.target,
+                      overseerProviderId: verdict.providerId, reason: effectiveReason
+                    };
+                    this.store.appendEvent(id, 'permission.auto_approved', approvedPayload);
+                    this._emitStream(id, { type: 'permission.auto_approved', ...approvedPayload });
+                  }
                 }
               }
             }

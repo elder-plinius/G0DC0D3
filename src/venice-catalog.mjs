@@ -9,7 +9,8 @@ export function createVeniceCatalog(providers, fetchCatalog = fetch, privacySett
   let records = new Map(), expires = 0, pending, warning = '', fetchedAt = null;
   async function refresh() {
     try {
-      const res = await fetchCatalog(veniceEndpoint + '/models?type=text', { redirect: 'error', signal: AbortSignal.timeout(8000) });
+      const headers = source()?.catalogHeaders?.() || {};
+      const res = await fetchCatalog(veniceEndpoint + '/models?type=text', { headers, redirect: 'error', signal: AbortSignal.timeout(8000) });
       if (!res.ok) { await res.body?.cancel?.().catch(() => {}); throw new Error(); }
       const MAX_VENICE_CATALOG_BYTES = 4 * 1024 * 1024;
       let parsed;
@@ -50,7 +51,7 @@ export function createVeniceCatalog(providers, fetchCatalog = fetch, privacySett
         const id = prefix + entry.id;
         const limit = Number.isInteger(spec.maxCompletionTokens) && spec.maxCompletionTokens > 0 ? Math.min(200000, spec.maxCompletionTokens) : 16384;
         const constraints = {};
-        for (const key of ['temperature','top_p','max_tokens','seed','frequency_penalty','presence_penalty','top_k','min_p']) {
+        for (const key of ['temperature','top_p','max_tokens','seed','frequency_penalty','presence_penalty','repetition_penalty','top_k','min_p']) {
           const constraint = spec.constraints?.[key];
           if (!constraint || typeof constraint !== 'object') continue;
           constraints[key] = Object.fromEntries(['min','max','default'].filter(name => Number.isFinite(constraint[name])).map(name => [name,constraint[name]]));
