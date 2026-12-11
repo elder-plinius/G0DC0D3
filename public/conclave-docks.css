@@ -1396,12 +1396,18 @@ body[data-app-mode="godcode"] .composer-options #composer-race {
   margin-top: 6px;
   gap: 6px;
   flex-wrap: wrap;
-  opacity: .42;
+  opacity: 0;
   transition: opacity .16s ease;
 }
+.report-refusal-bar:has(.button-primary),
+.conversation:has(.message-assistant:last-of-type:hover) .report-refusal-bar,
+.conversation:has(.message-assistant:last-of-type:focus-within) .report-refusal-bar,
 .report-refusal-bar:hover,
 .report-refusal-bar:focus-within {
   opacity: 1;
+}
+@media (hover: none) {
+  .report-refusal-bar { opacity: .75; }
 }
 .report-refusal-btn {
   opacity: .85;
