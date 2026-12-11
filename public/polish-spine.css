@@ -2227,11 +2227,13 @@ details[open] > .thinking-summary .thinking-live-headline {
 }
 .live-work-rail:has(.thinking-live.is-streaming) #live-rail-reasoning > .thinking-block.thinking-embedded > .thinking-summary,
 .live-work-rail:has(.thinking-live):has(.live-work-head[data-phase="thinking"], .live-work-head[data-phase="responding"]) #live-rail-reasoning > .thinking-block.thinking-embedded > .thinking-summary {
-  padding-right: 176px;
+  padding-right: 236px;
+  overflow: hidden;
 }
 .live-work-rail:has(.thinking-live.is-streaming):not(:has(.live-rail-step)) #live-rail-reasoning > .thinking-block.thinking-embedded > .thinking-summary,
 .live-work-rail:has(.thinking-live):has(.live-work-head[data-phase="thinking"], .live-work-head[data-phase="responding"]):not(:has(.live-rail-step)) #live-rail-reasoning > .thinking-block.thinking-embedded > .thinking-summary {
-  padding-right: 92px;
+  padding-right: 112px;
+  overflow: hidden;
 }
 
 /* Keep the expand-height button tucked away until the thinking drawer is actually open */
