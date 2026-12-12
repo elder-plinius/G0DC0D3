@@ -1669,20 +1669,33 @@ function positionEffortPopover() {
   pop.style.bottom = `${Math.round(bottom)}px`;
 }
 
+function localEffortDescription(hints, id, fallback) {
+  const value = hints?.[id];
+  if (value == null) return fallback;
+  if (id === 'max' && value === hints.high) return 'Same reasoning request as High. More room for output when available.';
+  if (value === 'off') return 'Ask the server to turn thinking off';
+  if (typeof value === 'number') return `Request up to ${value.toLocaleString()} thinking tokens`;
+  return `Request ${value} reasoning without a numeric budget`;
+}
+
 function renderEffortPopover() {
   const pop = $('#effort-popover');
   if (!pop || pop.classList.contains('hidden')) return;
   const task = selectedData?.task || null;
   const current = activeEffort(task);
   const entries = Object.entries(EFFORT_META);
+  const providerId = task?.pendingProviders?.[0] || task?.providerId || newConversationProviders()[0];
+  const local = state.localProviders?.registered?.find(entry => entry.id === providerId);
+  const hints = local?.effortHints;
   pop.innerHTML = `
     <div class="ultra-popover-head">
       <div><strong>Thinking effort</strong><small>${escapeHTML(EFFORT_META[current].label)}</small></div>
       <button type="button" class="icon-button" data-close-effort-popover aria-label="Close effort menu">×</button>
     </div>
     <div class="effort-pop-list" role="radiogroup" aria-label="Thinking effort level">
-      ${entries.map(([id, meta]) => `<button type="button" class="ultra-pop-card effort-pop-card${current === id ? ' active' : ''}" role="radio" aria-checked="${current === id}" data-effort-choice="${id}" ${effortBusy ? 'disabled' : ''}><strong><span aria-hidden="true">${meta.icon}</span><span>${meta.label}</span></strong><span>${meta.desc}</span></button>`).join('')}
+      ${entries.map(([id, meta]) => `<button type="button" class="ultra-pop-card effort-pop-card${current === id ? ' active' : ''}" role="radio" aria-checked="${current === id}" data-effort-choice="${id}" ${effortBusy ? 'disabled' : ''}><strong><span aria-hidden="true">${meta.icon}</span><span>${meta.label}</span></strong><span>${escapeHTML(localEffortDescription(hints, id, meta.desc))}</span></button>`).join('')}
     </div>
+    ${hints ? `<small>${escapeHTML(local.stack)} · Context limits, retries and server settings can change these requests.</small>` : ''}
     <div class="ultra-popover-foot">
       <button type="button" class="button button-quiet effort-open-params" data-effort-open-params>Sampling &amp; Model controls…</button>
       <button type="button" class="button button-quiet" data-effort-open-hypertuner>HyperTuner</button>

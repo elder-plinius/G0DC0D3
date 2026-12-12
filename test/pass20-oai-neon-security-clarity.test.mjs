@@ -47,7 +47,11 @@ test('pass20 (OAI & Neon Protocol): wire-protocol guards for Responses reasoning
   // Reasoning summaries and Gemini thinking controls are covered at the request
   // boundary in reasoning-policy.test.mjs, independent of helper placement.
   assert.ok(providersMjs.includes("!privacy?.ephemeralSession && !privacy?.strictZdr"), 'prompt_cache_key must check ephemeralSession & strictZdr');
-  assert.ok(providersMjs.includes("const formatThinking = value =>"), 'formatThinking must be module-scoped so CodexProvider.turn() never throws ReferenceError');
+  // Exercise the export used by CodexProvider regardless of helper placement.
+  const { formatThinking } = await import('../src/providers-http.mjs');
+  assert.deepEqual(formatThinking('done'), { thinking: 'done' });
+  assert.deepEqual(formatThinking('   '), {});
+  assert.equal(formatThinking('x'.repeat(70000)).thinking.length, 65536);
   assert.ok(!providersMjs.includes('thought_signature.slice(0, 8192)') && !providersMjs.includes('rawSig.slice(0, 8192)'), 'thoughtSignature must not truncate at 8192 bytes');
   assert.ok(providersMjs.includes('const modelHasEffortSuffix = /(?:-(?:low|medium|high|xhigh|minimal))$/i.test'), 'AntigravityCliProvider must not downgrade -high/-xhigh Neon models to medium');
   assert.ok(providersMjs.includes("attachmentsSig !== cached?.attachmentsSig"), 'AntigravityCliProvider must forward Turn 2+ user image attachments to warm ACP sessions');

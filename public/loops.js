@@ -30,6 +30,8 @@
   let startingStack = '';
   let connectingModel = '';
   let loadingGgufPath = '';
+  let ggufQuery = '';
+  let ggufExpanded = false;
   let dreamLaunchError = '';
   let setupHighlight = false;
   let customLocalUrlDraft = '';
@@ -428,6 +430,7 @@
     const engine = hardwareInfo?.localEngine || null;
     const ggufModels = engine?.ggufModels || [];
     const directEngineLimitGb = engine?.limits?.maxModelSizeGb;
+    if (ggufModels.length <= 6) { ggufQuery = ''; ggufExpanded = false; }
     const engineRepairHtml = engine?.managed && engine.enabled !== false ? `
       <div class="loops-direct-gpu">
         <div class="loops-setup-head">
@@ -481,7 +484,7 @@
           <button type="button" class="button button-quiet loops-mini-btn" data-loops-action="toggle-local-engine">Enable</button>
         </div>
       </div>
-    ` : (ggufModels.length > 0 || engine?.running) ? `
+    ` : (ggufModels.length > 0 || engine?.running || engine?.ggufScanPartial) ? `
       <div class="loops-drawer-section">
         <div class="loops-drawer-head">
           <div>
@@ -493,27 +496,13 @@
             <button type="button" class="button button-quiet loops-mini-btn" data-loops-action="toggle-local-engine">Disable</button>
           </div>
         </div>
-        <div class="loops-gguf-list">
-          ${ggufModels.slice(0, 6).map(m => {
-            const isLoaded = engine?.running && engine?.activeModel?.filePath === m.filePath;
-            const isLoading = loadingGgufPath === m.filePath;
-            return `
-              <div class="loops-gguf-row ${isLoaded ? 'is-loaded' : ''}">
-                <div class="loops-gguf-meta">
-                  <strong>${esc(m.name)}</strong>
-                  <span class="loops-hw-sub">${m.sizeGb == null ? 'Size unavailable' : `${esc(m.sizeGb)} GB`} · ${m.source === 'lmstudio' ? 'LM Studio folder' : 'G0DM0D3 folder'}</span>
-                </div>
-                ${isLoaded
-                  ? '<span class="loops-pill is-ok">✓ Loaded</span>'
-                  : m.unavailableReason
-                    ? `<span class="loops-pill" title="${esc(m.unavailableReason)}">Incomplete shards</span>`
-                    : m.withinResourceBudget === false
-                      ? `<span class="loops-pill">Exceeds ${esc(directEngineLimitGb ?? 'local')} GB limit</span>`
-                      : `<button type="button" class="button button-secondary loops-mini-btn" data-loops-load-gguf="${esc(m.filePath)}" ${loadingGgufPath ? 'disabled' : ''}>${isLoading ? 'Loading…' : 'Load on GPU'}</button>`}
-              </div>
-            `;
-          }).join('')}
-        </div>
+        ${engine?.ggufScanPartial ? '<p class="loops-hw-sub" role="status">Partial scan. Check folder access or move models into a smaller, shallower folder and rescan.</p>' : ''}
+        ${ggufModels.length > 6 ? `
+          <div class="loops-custom-url-row">
+            <input type="search" id="loops-gguf-search" class="loops-custom-url-input" value="${esc(ggufQuery)}" placeholder="Find a GGUF model" aria-label="Search local GGUF models" aria-controls="loops-gguf-list">
+            <button id="loops-gguf-toggle" type="button" class="button button-quiet loops-mini-btn" aria-controls="loops-gguf-list" aria-expanded="${ggufExpanded}">${ggufExpanded ? 'Show fewer' : 'Show all'}</button>
+          </div>` : ''}
+        <div class="loops-gguf-list" id="loops-gguf-list">${renderGgufRows(engine, loadingGgufPath, esc, ggufQuery, ggufExpanded)}</div>
       </div>
     ` : '';
 
@@ -1056,6 +1045,10 @@
       maxHoursDraft = event.target.value;
     } else if (event.target?.id === 'loops-dream-budget') {
       maxBudgetDraft = event.target.value;
+    } else if (event.target?.id === 'loops-gguf-search') {
+      ggufQuery = event.target.value;
+      const list = document.getElementById('loops-gguf-list');
+      if (list) list.innerHTML = renderGgufRows(hardwareInfo?.localEngine, loadingGgufPath, esc, ggufQuery, ggufExpanded);
     } else if (event.target?.id === 'loops-custom-local-url') {
       customLocalUrlDraft = event.target.value;
     } else if (event.target?.id === 'loops-twin-summary') {
@@ -1251,6 +1244,12 @@
         stackId: connectBtn.dataset.loopsConnectStack,
         stackName: connectBtn.dataset.loopsConnectName,
       });
+      return;
+    }
+
+    if (event.target.closest('#loops-gguf-toggle')) {
+      ggufExpanded = !ggufExpanded;
+      render();
       return;
     }
 

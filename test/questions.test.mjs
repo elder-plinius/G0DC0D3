@@ -151,6 +151,20 @@ test('Chromium: clickable single/multi choices, custom input, refresh, keyboard,
     await pool.open(sid, { url: server.root, viewport: { width: 1280, height: 900 }, waitMs: 700 }, { privacy: { localOnly: false } });
     const evaluate = async expression => JSON.parse((await pool.evaluate(sid, { expression })).result);
     const act = args => pool.act(sid, { waitMs: 50, ...args }, { privacy: { localOnly: false } });
+    const typeChoice = async (selector, text, clear = false) => {
+      const field = `document.querySelector(${JSON.stringify(selector)})`;
+      const type = () => act({ action: 'type', selector, text, clear });
+      try { await type(); }
+      catch (error) {
+        // A refresh can move focus between the click and CDP's pre-insert check.
+        // Resolve the same empty field once more. Never repeat an insertion.
+        if (error.code !== 'BROWSER_ELEMENT_NOT_EDITABLE') throw error;
+        await waitFor(() => evaluate(`!refreshing && ${field}?.matches(':enabled')`), `ready choice ${selector}`);
+        if (!await evaluate(`${field}.value === ''`)) throw error;
+        await type();
+      }
+      assert.equal(await evaluate(`${field}.value === ${JSON.stringify(text)}`), true, selector);
+    };
     await waitFor(() => evaluate(`typeof selectTask === 'function' && Boolean(window.G0DApp && !refreshing && document.querySelector('#connection.online'))`), 'question fixture initial refresh');
     await evaluate(`(() => { document.querySelectorAll('dialog[open]').forEach(d => d.close()); window.__choiceErrors = []; window.addEventListener('error', e => __choiceErrors.push(e.message)); window.addEventListener('unhandledrejection', e => __choiceErrors.push(String(e.reason))); window.addEventListener('securitypolicyviolation', e => __choiceErrors.push(e.violatedDirective)); return true; })()`);
     await evaluate(`selectTask(${JSON.stringify(task.id)}).then(() => true)`);
@@ -164,7 +178,7 @@ test('Chromium: clickable single/multi choices, custom input, refresh, keyboard,
     const db = '[data-question-id="db"]';
     const checks = '[data-question-id="checks"]';
     await act({ action: 'click', selector: `${db} input[value="SQLite (Recommended)"]` });
-    await act({ action: 'type', selector: `${db} .question-other-input`, text: 'DuckDB', clear: true });
+    await typeChoice(`${db} .question-other-input`, 'DuckDB', true);
     assert.equal(await evaluate(`document.querySelectorAll('${db} input:checked').length`), 0);
     await act({ action: 'click', selector: `${db} input[value="SQLite (Recommended)"]` });
     await until(() => evaluate(`Boolean(document.querySelector('${db} input:checked'))`));
@@ -177,7 +191,7 @@ test('Chromium: clickable single/multi choices, custom input, refresh, keyboard,
     assert.equal(await evaluate(`document.querySelector('${db} input:checked').value === 'PostgreSQL'`), true);
     await act({ action: 'click', selector: `${checks} input[value="Unit tests"]` });
     await act({ action: 'click', selector: `${checks} input[value="Browser smoke"]` });
-    await act({ action: 'type', selector: `${checks} .question-other-input`, text: 'Also check accessibility' });
+    await typeChoice(`${checks} .question-other-input`, 'Also check accessibility');
     await evaluate('refresh().then(() => true)');
     assert.equal(await evaluate(`document.querySelectorAll('#question-banner input:checked').length`), 3);
     assert.equal(await evaluate(`document.querySelector('#question-submit-btn').disabled`), false);
@@ -217,8 +231,7 @@ test('Chromium: clickable single/multi choices, custom input, refresh, keyboard,
     assert.equal(await evaluate(`document.querySelector('#question-banner legend').textContent.includes(${JSON.stringify(literal)})`), true);
     assert.equal(await evaluate(`document.querySelector('#question-banner').scrollWidth <= document.querySelector('#question-banner').clientWidth + 1`), true);
     assert.equal(await evaluate(`document.querySelector('#question-submit-btn').getBoundingClientRect().bottom <= innerHeight`), true);
-    await act({ action: 'type', selector: '[data-question-id="long-3"] .question-other-input', text: 'Final custom choice' });
-    assert.equal(await evaluate(`document.querySelector('[data-question-id="long-3"] .question-other-input').value === 'Final custom choice'`), true);
+    await typeChoice('[data-question-id="long-3"] .question-other-input', 'Final custom choice');
     if (process.env.G0D_CHOICES_SCREENSHOT) {
       await pool.screenshot(sid, {});
       await fs.writeFile(process.env.G0D_CHOICES_SCREENSHOT.replace('.png', '-mobile.png'), pool.sessions.get(sid).latestScreenshot);

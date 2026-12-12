@@ -4,7 +4,7 @@ const generationFields = [
   ['max_tokens', 'Output token limit', 1, 200000, 1], ['seed', 'Seed', 0, 2147483647, 1],
   ['frequency_penalty', 'Frequency penalty', -2, 2, 'any'], ['presence_penalty', 'Presence penalty', -2, 2, 'any'],
   ['repetition_penalty', 'Repetition penalty', 0.5, 2, 'any'],
-  ['top_k', 'Top k · Venice', 0, 1000, 1], ['min_p', 'Min p · Venice', 0, 1, 'any'],
+  ['top_k', 'Top k', 0, 1000, 1], ['min_p', 'Min p', 0, 1, 'any'],
 ];
 const parameterDescriptions = {
   temperature: ['Response variety', 'Focused', 'Varied', .7], top_p: ['Probability sampling', 'Narrow', 'Broad', 1],

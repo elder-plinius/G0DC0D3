@@ -31,6 +31,7 @@ declare module 'node:fs' {
   export function readFileSync(p: string | URL, enc?: string): any;
   export function mkdirSync(p: string, opts?: any): any;
   export function rmSync(p: string, opts?: any): void;
+  export function appendFileSync(p: string, data: string): void;
   export function writeFileSync(p: string, data: any, enc?: any): void;
   export const promises: any;
 }
@@ -50,6 +51,7 @@ declare module 'node:path' {
   export function isAbsolute(p: string): boolean;
 }
 declare module 'node:url' {
+  export function pathToFileURL(path: string): URL;
   export function fileURLToPath(u: string | URL): string;
 }
 declare module 'node:crypto' {

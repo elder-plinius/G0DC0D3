@@ -7,7 +7,8 @@ const cities = ['San Francisco','New York','Boston','Tokyo','London','Paris','Be
 const normalize = s => String(s || '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 const cityHits = text => cities.filter(city => new RegExp(`\\b${normalize(city)}\\b`).test(normalize(text)));
 const unitAliases = new Map();
-for (const [unit, dimension, scale, aliases] of [
+/** @type {[string, string, number, string[]][]} */
+const units = [
   ['km','length',1000,['km','kilometer','kilometers','kilometre','kilometres']],
   ['mi','length',1609.344,['mi','mile','miles']],
   ['m','length',1,['m','meter','meters','metre','metres']],
@@ -20,7 +21,8 @@ for (const [unit, dimension, scale, aliases] of [
   ['L','volume',1,['l','liter','liters','litre','litres']],
   ['mL','volume',0.001,['ml','milliliter','milliliters','millilitre','millilitres']],
   ['px','css',1,['px']], ['rem','css',16,['rem']],
-]) for (const alias of aliases) unitAliases.set(alias,{unit,dimension,scale});
+];
+for (const [unit, dimension, scale, aliases] of units) for (const alias of aliases) unitAliases.set(alias,{unit,dimension,scale});
 
 const NUM_TOKEN = '(-?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?|-?\\.\\d+)';
 const DURATION_PART_RE = new RegExp(`(?<![\\d.,])${NUM_TOKEN}\\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\\b`, 'gi');

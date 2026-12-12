@@ -15,93 +15,18 @@ import { execFile, spawn } from 'node:child_process';
 import { killProcessTree, resolveSpawnTarget } from './win-native.mjs';
 import { promisify } from 'node:util';
 import { normalizeHuggingFaceRef } from './local-providers.mjs';
+import { discoverGgufLibrary, getModelFileBytes, getModelRoots, prettyModelName } from './gguf-library.mjs';
+export { scanLocalGgufModels } from './gguf-library.mjs';
 import receiptSchema from './local-engine-receipt.schema.json' with { type: 'json' };
 
 const execFileAsync = promisify(execFile);
-const MIN_GGUF_BYTES = 50 * 1024 * 1024; // 50 MB (skips tiny test/vocab files)
-const MAX_SCAN_ENTRIES = 600;
-const MAX_SCAN_DEPTH = 4;
 const MAX_CONTEXT_TOKENS = 65536;
 const MODEL_DISCOVERY_CACHE_MS = 5000;
 const MAX_EXECUTABLE_BYTES = 256 * 1024 * 1024;
-const MAX_MODEL_SHARDS = 128;
 const GIB = 1024 ** 3;
 
 function round1(n) {
   return Math.round(Number(n || 0) * 10) / 10;
-}
-
-function getModelRoots({ dataDir, homeDir = os.homedir() }) {
-  const roots = [];
-  if (dataDir) roots.push({ dir: path.join(dataDir, 'models'), source: 'g0dm0d3' });
-  if (homeDir) {
-    roots.push({ dir: path.join(homeDir, '.lmstudio', 'models'), source: 'lmstudio' });
-    roots.push({ dir: path.join(homeDir, '.cache', 'lm-studio', 'models'), source: 'lmstudio' });
-  }
-  return roots;
-}
-
-function prettyModelName(filePath) {
-  const base = path.basename(filePath, path.extname(filePath));
-  const parent = path.basename(path.dirname(filePath));
-  if (base.length < 10 && parent && parent !== 'models') {
-    return `${parent} · ${base}`.slice(0, 96);
-  }
-  return base.slice(0, 96);
-}
-
-export async function scanLocalGgufModels({ dataDir, homeDir = os.homedir(), minBytes = MIN_GGUF_BYTES } = {}) {
-  const roots = getModelRoots({ dataDir, homeDir });
-  const results = [];
-  const seenPaths = new Set();
-  let visited = 0;
-
-  async function walk(dir, source, depth) {
-    if (depth > MAX_SCAN_DEPTH || visited >= MAX_SCAN_ENTRIES) return;
-    let entries;
-    try {
-      entries = await fs.readdir(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      if (visited >= MAX_SCAN_ENTRIES) break;
-      visited += 1;
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        if (entry.name.startsWith('.')) continue;
-        await walk(full, source, depth + 1);
-      } else if (entry.isFile()) {
-        const lower = entry.name.toLowerCase();
-        if (!lower.endsWith('.gguf')) continue;
-        if (lower.includes('mmproj') || lower.endsWith('.part')) continue;
-        // Skip shard 2+ of multi-part GGUFs (llama-server loads shard 00001 automatically)
-        if (/-0000[2-9]-of-\d+\.gguf$/i.test(lower) || /-000[1-9]\d-of-\d+\.gguf$/i.test(lower)) continue;
-        let st;
-        try { st = await fs.stat(full); } catch { continue; }
-        if (st.size < minBytes) continue;
-        const resolved = path.resolve(full);
-        if (seenPaths.has(resolved)) continue;
-        seenPaths.add(resolved);
-        results.push({
-          id: createHash('sha256').update(resolved).digest('hex').slice(0, 12),
-          name: prettyModelName(resolved),
-          fileName: entry.name,
-          filePath: resolved,
-          sizeBytes: st.size,
-          sizeGb: round1(st.size / (1024 ** 3)),
-          source,
-          modifiedAt: st.mtime.toISOString(),
-        });
-      }
-    }
-  }
-
-  for (const root of roots) {
-    await walk(root.dir, root.source, 0);
-  }
-  results.sort((a, b) => new Date(b.modifiedAt).getTime() - new Date(a.modifiedAt).getTime());
-  return results;
 }
 
 function isExecutableFile(p) {
@@ -175,23 +100,6 @@ async function resolveConfinedModelPath(targetPath, roots) {
   return null;
 }
 
-async function getModelFileBytes(modelPath, size) {
-  const split = /^(.*)-(\d{5})-of-(\d{5})(\.gguf)$/i.exec(path.basename(modelPath));
-  if (!split) return size;
-  const [, stem, index, count, extension] = split;
-  const parts = Number(count);
-  const invalid = () => Object.assign(new Error('Select the first GGUF shard of a complete model stored in one folder.'), { status: 400, code: 'INVALID_MODEL_SHARDS' });
-  if (index !== '00001' || parts < 2 || parts > MAX_MODEL_SHARDS) throw invalid();
-  let total = size;
-  for (let i = 2; i <= parts; i++) {
-    const filename = `${stem}-${String(i).padStart(5, '0')}-of-${count}${extension}`;
-    const stat = await fs.lstat(path.join(path.dirname(modelPath), filename)).catch(() => null);
-    if (!stat?.isFile()) throw invalid();
-    total += stat.size;
-  }
-  return total;
-}
-
 export function createLocalEngineManager({
   dataDir,
   localProviders,
@@ -208,7 +116,7 @@ export function createLocalEngineManager({
   const maxModelBytes = Number.isSafeInteger(requestedMaxModelBytes) && requestedMaxModelBytes > 0
     ? requestedMaxModelBytes
     : Math.floor(os.totalmem() * 0.55);
-  const discoveryCache = { models: null, scannedAt: 0, inFlight: null };
+  const discoveryCache = { library: null, scannedAt: 0, inFlight: null };
   const receiptPath = dataDir ? path.join(dataDir, 'local-engine-install-receipt.json') : null;
   const managedPath = dataDir ? path.join(dataDir, 'local-engine-managed') : null;
   const pendingPath = dataDir ? path.join(dataDir, 'local-engine-install-pending') : null;
@@ -360,11 +268,11 @@ export function createLocalEngineManager({
   }
 
   async function discoverModels({ refresh = false } = {}) {
-    if (!refresh && discoveryCache.models && Date.now() - discoveryCache.scannedAt < MODEL_DISCOVERY_CACHE_MS) {
-      return discoveryCache.models;
+    if (!refresh && discoveryCache.library && Date.now() - discoveryCache.scannedAt < MODEL_DISCOVERY_CACHE_MS) {
+      return discoveryCache.library;
     }
     if (discoveryCache.inFlight) return discoveryCache.inFlight;
-    const lookup = scanLocalGgufModels({ dataDir, homeDir }).then(async models => {
+    const lookup = discoverGgufLibrary({ dataDir, homeDir }).then(async ({ models, partial }) => {
       const checked = [];
       for (const model of models) {
         try {
@@ -376,9 +284,9 @@ export function createLocalEngineManager({
           checked.push({ ...model, sizeBytes: null, sizeGb: null, withinResourceBudget: false, unavailableReason: err.message });
         }
       }
-      discoveryCache.models = checked;
+      discoveryCache.library = { models: checked, partial };
       discoveryCache.scannedAt = Date.now();
-      return checked;
+      return discoveryCache.library;
     }).finally(() => {
       if (discoveryCache.inFlight === lookup) discoveryCache.inFlight = null;
     });
@@ -532,7 +440,7 @@ export function createLocalEngineManager({
     if (getEnabled() === false) return disabledStatus();
     let binPath = detectEngineBinary({ dataDir, env });
     const brewPath = detectHomebrew();
-    const ggufModels = await discoverModels({ refresh });
+    const { models: ggufModels, partial: ggufScanPartial } = await discoverModels({ refresh });
     let receipt = null;
     let receiptError = null;
     let managedInstall = false;
@@ -565,7 +473,7 @@ export function createLocalEngineManager({
       running: state === 'running' && Boolean(child && !child.killed),
       port: activePort,
       activeModel: activeModel ? { ...activeModel } : null,
-      ggufModels,
+      ggufModels, ggufScanPartial,
       limits: resourceLimits(),
       error: receiptError || lastError,
     };
@@ -1062,7 +970,7 @@ export function createLocalEngineManager({
   async function clearSession() {
     await stop();
     await discoveryCache.inFlight?.catch(() => {});
-    discoveryCache.models = null;
+    discoveryCache.library = null;
     discoveryCache.scannedAt = 0;
     lastError = null;
   }

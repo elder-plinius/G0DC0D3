@@ -2,6 +2,21 @@
 
 All notable changes to **G0DC0D3 (`GODMODƎ` / `GODCODƎ`)** are documented in this file.
 
+## Unreleased
+
+- Resolve the release version and Apple signing requirements before running the test matrix. Reserve ad-hoc signing for explicit development prereleases.
+- Check long-form benchmarks against the original task, required paths and executable checks. Report independent judge scores separately from execution time.
+- Scan each local model folder independently, group large split GGUF files and make the full list searchable.
+
+## [0.4.1](https://github.com/elder-plinius/G0DC0D3/releases/tag/v0.4.1) — 2026-12-11
+
+- Updated the Windows sandbox and launcher, added context density controls and improved browser startup checks.
+- The [release run](https://github.com/elder-plinius/G0DC0D3/actions/runs/48845811585/attempts/2) published both Mac packages with ad-hoc signatures and without notarization. GitHub marked this version stable despite the development-build notice.
+
+## [0.4.0](https://github.com/elder-plinius/G0DC0D3/releases/tag/v0.4.0) — 2026-12-09
+
+The macOS packages for this release were signed ad hoc. GitHub marked the release stable despite the development-build notice in its release notes.
+
 ## [0.3.9] — 2026-12-07
 
 ### Added

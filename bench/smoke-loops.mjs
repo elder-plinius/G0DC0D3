@@ -46,6 +46,10 @@ try {
     if (mins !== 5) {
       await click(`[data-loops-start-minutes="${mins}"]`);
       await until(() => app.runtime.getTask(taskId).autopilot.active && app.runtime.getTask(taskId).autopilot.durationMinutes === mins);
+      // Existing chats schedule an initial continuation. Let it finish before
+      // pausing so resume is checked against a real, nonzero turn count.
+      await until(() => app.runtime.getTask(taskId).autopilot.turnsCompleted === 1
+        && !app.runtime.runs.has(taskId) && !app.autopilot._inFlight.has(taskId));
     }
     await until(() => ev(`!!document.querySelector(${JSON.stringify(control(taskId, 'pause'))})`));
     await click(control(taskId, 'pause'));

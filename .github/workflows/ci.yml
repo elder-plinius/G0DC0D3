@@ -61,13 +61,9 @@ jobs:
         shell: pwsh
         run: pwsh -File scripts/build-windows.ps1
 
+      # Limit contention between native workers without changing test deadlines.
       - name: Run full test suite
-        if: runner.os != 'Windows'
-        run: npm test
-
-      - name: Run full test suite (Windows)
-        if: runner.os == 'Windows'
-        run: node --import ./test/helpers/isolated-home.mjs --test --test-concurrency=2 test/*.test.mjs
+        run: npm run ${{ runner.os == 'Linux' && 'test' || 'test:two-workers' }}
 
       - name: Run E2E smoke suite
         run: npm run smoke

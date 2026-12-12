@@ -2,6 +2,7 @@ import { promises as fs, constants as fsConstants } from 'node:fs';
 import { randomUUID, createHash } from 'node:crypto';
 import path from 'node:path';
 import { HttpProvider } from './providers.mjs';
+import { localEffortHints } from './provider-reasoning.mjs';
 import { sanitizeDefaultParameters } from './providers-http.mjs';
 import { isLoopbackUrl, isPrivateLanUrl } from './privacy.mjs';
 
@@ -720,7 +721,7 @@ export async function createLocalProviderManager({ dataDir, providers, keychain,
   };
 
   const buildProvider = (entry) => {
-    return new HttpProvider({
+    const provider = new HttpProvider({
       id: entry.id,
       label: entry.label,
       protocol: 'openai-chat',
@@ -737,6 +738,8 @@ export async function createLocalProviderManager({ dataDir, providers, keychain,
       ...(entry.contextWindow ? { contextWindow: entry.contextWindow } : {}),
       ...(entry.recommendedParameters ? { defaultParameters: entry.recommendedParameters } : {}),
     });
+    provider.effortHints = localEffortHints(provider);
+    return provider;
   };
 
   const save = (snapshot = entries) => {
@@ -803,7 +806,9 @@ export async function createLocalProviderManager({ dataDir, providers, keychain,
     list() {
       return {
         presets: LOCAL_STACK_PRESETS,
-        registered: [...entries.values()].map(publicEntry),
+        registered: [...entries.values()].map(entry => ({
+          ...publicEntry(entry), effortHints: providers.get(entry.id)?.effortHints,
+        })),
       };
     },
 

@@ -4,6 +4,9 @@ import { promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
+import { appendThinking, createThinkTagSplitter, formatThinking, splitInlineThinkTags } from './provider-thinking.mjs';
+import { hasIncompatibleSamplingParams, hasOptionalSamplingParams, sanitizeDefaultParameters, sanitizeSamplingParams, stripOptionalSamplingParams } from './provider-sampling.mjs';
+export { createThinkTagSplitter, splitInlineThinkTags, sanitizeDefaultParameters };
 import { TOOLS } from './broker.mjs';
 import { STRICT_DEFAULT_PRESET } from './permissions.mjs';
 import { resolveCatalogEntry } from './model-catalog.mjs';
@@ -335,158 +338,6 @@ export function selectProgressiveTools(rawTools, context, { tier = 'standard' } 
     return true;
   });
 }
-const MAX_THINKING_CHARS = 65536;
-const appendThinking = (cur, chunk) => cur.length >= MAX_THINKING_CHARS ? cur : (cur + chunk).slice(0, MAX_THINKING_CHARS);
-const formatThinking = value => typeof value === 'string' && value.trim() ? { thinking: value.slice(0, MAX_THINKING_CHARS) } : {};
-
-const THINK_OPEN_TAGS = ['<think>', '<thought>', '<|thought|>'];
-const THINK_CLOSE_TAGS = ['</think>', '</thought>', '<|/thought|>'];
-const MAX_THINK_TAG_LEN = 12;
-
-/**
- * Streaming splitter for inline reasoning tags (<think>...</think>, <thought>...</thought>)
- * emitted inside delta.content by local servers (llama.cpp, Ollama, LM Studio, MLX, vLLM).
- * Safely buffers partial tag prefixes across arbitrary SSE chunk boundaries.
- */
-export function createThinkTagSplitter({ onThinking = () => {}, onText = () => {} } = {}) {
-  let inThink = false;
-  let closeTag = '</think>';
-  let buf = '';
-  let stripLeadingAfterClose = false;
-
-  const findEarliestOpen = (str) => {
-    const lower = str.toLowerCase();
-    let bestIdx = -1;
-    let bestTagIdx = -1;
-    for (let i = 0; i < THINK_OPEN_TAGS.length; i++) {
-      const idx = lower.indexOf(THINK_OPEN_TAGS[i]);
-      if (idx !== -1 && (bestIdx === -1 || idx < bestIdx)) {
-        bestIdx = idx;
-        bestTagIdx = i;
-      }
-    }
-    return bestIdx === -1 ? null : { idx: bestIdx, openLen: THINK_OPEN_TAGS[bestTagIdx].length, close: THINK_CLOSE_TAGS[bestTagIdx] };
-  };
-
-  const trailingPartialLen = (str, tags) => {
-    const lower = str.toLowerCase();
-    const maxCheck = Math.min(str.length, MAX_THINK_TAG_LEN - 1);
-    for (let len = maxCheck; len >= 1; len--) {
-      const tail = lower.slice(-len);
-      if (tags.some(t => t.startsWith(tail))) return len;
-    }
-    return 0;
-  };
-
-  const emitText = (chunk) => {
-    if (!chunk) return;
-    let out = chunk;
-    if (stripLeadingAfterClose) {
-      out = out.replace(/^[\r\n]+/, '');
-      if (out.length > 0) stripLeadingAfterClose = false;
-    }
-    if (out) onText(out);
-  };
-
-  const push = (chunk) => {
-    if (!chunk) return;
-    buf += chunk;
-    while (buf.length > 0) {
-      if (!inThink) {
-        const hit = findEarliestOpen(buf);
-        if (hit) {
-          if (hit.idx > 0) emitText(buf.slice(0, hit.idx));
-          buf = buf.slice(hit.idx + hit.openLen);
-          inThink = true;
-          closeTag = hit.close;
-          continue;
-        }
-        const hold = trailingPartialLen(buf, THINK_OPEN_TAGS);
-        const safe = buf.slice(0, buf.length - hold);
-        if (safe) emitText(safe);
-        buf = hold ? buf.slice(buf.length - hold) : '';
-        break;
-      } else {
-        const lower = buf.toLowerCase();
-        const closeIdx = lower.indexOf(closeTag);
-        if (closeIdx !== -1) {
-          const thought = buf.slice(0, closeIdx);
-          if (thought) onThinking(thought);
-          buf = buf.slice(closeIdx + closeTag.length);
-          inThink = false;
-          stripLeadingAfterClose = true;
-          continue;
-        }
-        const hold = trailingPartialLen(buf, [closeTag]);
-        const safe = buf.slice(0, buf.length - hold);
-        if (safe) onThinking(safe);
-        buf = hold ? buf.slice(buf.length - hold) : '';
-        break;
-      }
-    }
-  };
-
-  const flush = () => {
-    if (!buf) return;
-    if (inThink) onThinking(buf);
-    else emitText(buf);
-    buf = '';
-  };
-
-  return { push, flush };
-}
-
-export function splitInlineThinkTags(rawText) {
-  const src = String(rawText || '');
-  if (!src) return { text: '', thinking: '' };
-  // Handle models whose chat template pre-opened <think> so the response starts with reasoning and closes with </think>
-  const lower = src.toLowerCase();
-  const hasOpen = THINK_OPEN_TAGS.some(t => lower.includes(t));
-  if (!hasOpen) {
-    for (const ct of THINK_CLOSE_TAGS) {
-      const idx = lower.indexOf(ct);
-      if (idx > 0) {
-        const thought = src.slice(0, idx).trim();
-        const rest = src.slice(idx + ct.length).replace(/^[\r\n]+/, '');
-        if (thought && rest) return { text: rest, thinking: thought };
-      }
-    }
-    return { text: src, thinking: '' };
-  }
-  let text = '';
-  let thinking = '';
-  const splitter = createThinkTagSplitter({
-    onThinking: t => { thinking = appendThinking(thinking, t); },
-    onText: t => { text += t; },
-  });
-  splitter.push(src);
-  splitter.flush();
-  return { text, thinking };
-}
-
-const DEFAULT_PARAM_BOUNDS = Object.freeze({
-  temperature: [0, 2],
-  top_p: [0, 1],
-  top_k: [0, 1000],
-  min_p: [0, 1],
-  frequency_penalty: [-2, 2],
-  presence_penalty: [-2, 2],
-  repetition_penalty: [0.5, 2],
-});
-
-export function sanitizeDefaultParameters(raw) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const out = {};
-  for (const [key, [min, max]] of Object.entries(DEFAULT_PARAM_BOUNDS)) {
-    if (!Object.hasOwn(raw, key)) continue;
-    const n = Number(raw[key]);
-    if (!Number.isFinite(n)) continue;
-    const clamped = Math.max(min, Math.min(max, key === 'top_k' ? Math.round(n) : Math.round(n * 1000) / 1000));
-    out[key] = clamped;
-  }
-  return Object.keys(out).length ? Object.freeze(out) : null;
-}
-
 function retryAfterMilliseconds(value) {
   if (typeof value !== 'string' || !value.trim()) return undefined;
   const header = value.trim();
@@ -543,19 +394,6 @@ async function fetchProviderResponse(url, options) {
 const httpCredentials = new WeakMap();
 const cliEnvironments = new WeakMap();
 
-const OPTIONAL_SAMPLING_PARAMS = ['min_p', 'top_k', 'repetition_penalty', 'presence_penalty', 'frequency_penalty', 'top_p', 'temperature'];
-
-function hasOptionalSamplingParams(body) {
-  return Boolean(body && typeof body === 'object' && OPTIONAL_SAMPLING_PARAMS.some(k => body[k] !== undefined));
-}
-
-function stripOptionalSamplingParams(body) {
-  if (!body || typeof body !== 'object') return body;
-  const next = { ...body };
-  for (const k of OPTIONAL_SAMPLING_PARAMS) delete next[k];
-  return next;
-}
-
 async function readShortErrorDetail(response, secretKey = '') {
   try {
     const raw = await readBoundedTextResponse(response, 4096, 'Provider error');
@@ -594,26 +432,6 @@ async function retryMlxHighEffort(provider, response, body, key, retry) {
     status: response.status, headers: { 'content-type': 'application/json',
       ...(response.headers.get('retry-after') ? { 'retry-after': response.headers.get('retry-after') } : {}) },
   });
-}
-
-function hasIncompatibleSamplingParams(model, protocol, body) {
-  if (!body || typeof body !== 'object') return false;
-  const base = String(model || '').toLowerCase().split('/').pop().split(':').pop();
-  if (/^(?:o1|o3|o4|gpt-[56])(?:$|[.-])/.test(base)) {
-    return ['temperature', 'top_p', 'frequency_penalty', 'presence_penalty', 'repetition_penalty', 'top_k', 'min_p'].some(k => body[k] !== undefined);
-  }
-  return protocol === 'anthropic' && body.temperature !== undefined && body.top_p !== undefined;
-}
-
-function sanitizeSamplingParams(model, protocol, body) {
-  if (!body || typeof body !== 'object') return body;
-  const base = String(model || '').toLowerCase().split('/').pop().split(':').pop();
-  if (/^(?:o1|o3|o4|gpt-[56])(?:$|[.-])/.test(base)) {
-    for (const k of ['temperature', 'top_p', 'frequency_penalty', 'presence_penalty', 'repetition_penalty', 'top_k', 'min_p']) delete body[k];
-  } else if (protocol === 'anthropic' && body.temperature !== undefined && body.top_p !== undefined) {
-    delete body.top_p;
-  }
-  return body;
 }
 
 /**

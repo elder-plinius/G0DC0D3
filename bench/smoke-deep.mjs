@@ -118,10 +118,27 @@ const providers = new Map([
 
 const fixtureHome = path.join(dir, 'fixture-home');
 await fs.mkdir(fixtureHome);
+// Sparse files exercise discovery and the drawer without loading a model.
+const modelDir = path.join(dir, 'models');
+await fs.mkdir(modelDir);
+for (let i = 1; i <= 7; i++) {
+  const filename = path.join(modelDir, `fixture-model-${i}.gguf`);
+  await fs.writeFile(filename, '');
+  await fs.truncate(filename, 50 * 1024 * 1024);
+}
 const app = await createApp({ dataDir: dir, providers, auth: false, importHomeDir: fixtureHome, overwatchHomeDir: fixtureHome,
   cliDiscovery: { home: fixtureHome, environment: { PATH: '' } } });
 await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
 const { port } = app.server.address();
+// Exercise slower acknowledgement than the old 120 ms pin/mute sleeps.
+app.server.prependListener('request', (req, res) => {
+  if (req.method !== 'PATCH' || !req.url.startsWith('/api/memory/')) return;
+  const end = res.end.bind(res);
+  res.end = (...args) => {
+    setTimeout(() => end(...args), 400);
+    return res;
+  };
+});
 const baseUrl = `http://127.0.0.1:${port}`;
 const hdr = { 'content-type': 'application/json', 'x-g0d-request': '1' };
 
@@ -924,6 +941,23 @@ try {
       }
       assert.ok(hwReady && hwReady.hasTopPick, 'Local-Only Dream must render ★ Top Pick hardware card');
       assert.equal(hwReady.cmdOverflow, 0, 'Local model command boxes must wrap with 0 horizontal overflow');
+      const library = await ev(`(() => {
+        const rows = () => [...document.querySelectorAll('#loops-gguf-list [data-loops-load-gguf]')];
+        const collapsed = rows().length;
+        document.getElementById('loops-gguf-toggle')?.click();
+        const expanded = rows().length;
+        const lastPath = rows().at(-1)?.dataset.loopsLoadGguf;
+        document.getElementById('loops-gguf-toggle')?.click();
+        const input = document.getElementById('loops-gguf-search');
+        if (!input || !lastPath) return { collapsed, expanded };
+        input.value = lastPath.slice(-7).toUpperCase();
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        const found = rows().length === 1 && rows()[0].dataset.loopsLoadGguf === lastPath;
+        input.value = '';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        return { collapsed, expanded, found, cleared: rows().length };
+      })()`);
+      assert.deepEqual(library, { collapsed: 6, expanded: 7, found: true, cleared: 6 });
       for (const tab of ['schedules', 'northstar', 'autopilot', 'dreams']) {
         const tabCheck = await ev(`(() => {
           document.querySelector('[data-loops-tab="${tab}"]')?.click();
@@ -1374,6 +1408,23 @@ try {
         assert.equal(layout.open && layout.fits, true, `${menu} must remain inside the 200% equivalent viewport`);
         assert.ok(layout.overflow <= 2, `${menu} must not overflow horizontally`);
       }
+      const localEffort = JSON.parse((await pool.evaluate(zoomSid, { expression: `JSON.stringify((() => {
+        const oldData = selectedData, oldLocal = state.localProviders;
+        try {
+          selectedData = { task: { providerId: 'other', pendingProviders: ['fixture-mlx'], effort: 'max' } };
+          state.localProviders = { registered: [{ id: 'fixture-mlx', stack: 'mlx',
+            effortHints: { fast: 'off', medium: 'medium', high: 'high', max: 'high' } }] };
+          toggleEffortPopover(true);
+          const menu = document.getElementById('effort-popover');
+          const max = menu.querySelector('[data-effort-choice="max"]');
+          const visible = max.textContent.includes('Same reasoning request as High') && max.getAttribute('aria-checked') === 'true';
+          const fits = menu.scrollWidth <= menu.clientWidth + 2;
+          selectedData.task.pendingProviders = [];
+          renderEffortPopover();
+          return visible && fits && !menu.textContent.includes('Same reasoning request');
+        } finally { selectedData = oldData; state.localProviders = oldLocal; toggleEffortPopover(false); }
+      })())` })).result);
+      assert.ok(localEffort, 'local reasoning hints follow the queued model and clear when switching back');
       await pool.closeSession(zoomSid).catch(() => {});
       return `Theme(${themePop.cardCount} cards) · ModelPicker(${modelPop.count}) · Project · GODMODƎ · 860×680 Settings(${dlg860.w}×${dlg860.h}, 0 overflow)`;
     });
