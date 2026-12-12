@@ -62,7 +62,16 @@ test('model picker, larger attachments and preview tabs work in the real UI', { 
     const workspace = path.join(dir, 'project');
     await fs.mkdir(workspace);
     const task = await app.runtime.createTask({ objective: 'Inspect this disposable workspace.', workspace, providers: ['venice:glm-5.3'] });
-    await ev(`(async () => { await refresh(); await selectTask(${JSON.stringify(task.id)}); await openModelPicker(selectedId, document.querySelector('#composer-model')); })()`);
+    // A background refresh may still hold the previous 141 local providers.
+    // A concurrent refresh() queues its work and returns before it is applied.
+    await ev(`(async () => {
+      await refresh();
+      const ready = () => !refreshing && state.providers.length === 1 && state.providers[0].id === 'venice:glm-5.3';
+      for (let i = 0; i < 400 && !ready(); i++) await new Promise(r => setTimeout(r, 25));
+      if (!ready()) throw new Error('Venice fixture did not replace the local provider list');
+      await selectTask(${JSON.stringify(task.id)});
+      await openModelPicker(selectedId, document.querySelector('#composer-model'));
+    })()`);
     assert.match(await ev('document.querySelector("#venice-count").textContent'), /141 models available/);
     assert.equal(await ev('pickerModels.length'), 80);
     assert.match(await ev('document.querySelector("#model-picker-count").textContent'), /141 models/);
