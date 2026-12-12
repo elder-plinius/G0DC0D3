@@ -29,6 +29,22 @@ test('model picker, larger attachments and preview tabs work in the real UI', { 
   const ev = async expression => JSON.parse((await pool.evaluate(sid, { expression: `(async () => JSON.stringify((await (${expression})) ?? null))()` })).result);
   await ev(`(async () => { for(let i=0;i<600 && (typeof openModelPicker !== 'function' || !window.G0DApp?.getState()?.providers?.length);i++) await new Promise(r=>setTimeout(r,25)); document.querySelectorAll('dialog[open]').forEach(d=>d.close()); window.__uiErrors=[]; window.addEventListener('error',e=>__uiErrors.push(e.message)); document.addEventListener('securitypolicyviolation',e=>__uiErrors.push(e.violatedDirective)); return true; })()`);
 
+  await t.test('the composer can open and select a model before Settings mounts', async () => {
+    // The deferred settings.js creates this dialog after model-picker.js runs.
+    const result = await ev(`(async () => {
+      const settings = document.querySelector('#settings-dialog');
+      settings?.remove();
+      try {
+        await openModelPicker(null, document.querySelector('#composer-model'));
+        await choosePickerModel('local:choice-002');
+        return [newConversationProviders()[0], document.querySelector('#model-picker').open];
+      } finally {
+        if (settings) document.body.append(settings);
+      }
+    })()`);
+    assert.deepEqual(result, ['local:choice-002', false]);
+  });
+
   await t.test('141 models remain visible, scrollable and selectable', async () => {
     await ev('openModelPicker(null, document.querySelector("#composer-model"))');
     const geometry = await ev(`(() => { const list=document.querySelector('#model-picker-results'), row=list.querySelector('[data-pick-model]'); return { count:document.querySelector('#model-picker-count').textContent, height:list.clientHeight, rowHeight:row?.getBoundingClientRect().height, scrollHeight:list.scrollHeight, html:document.querySelector('#model-picker').getBoundingClientRect().toJSON() }; })()`);
