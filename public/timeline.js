@@ -1867,18 +1867,21 @@ function applyArtifactWidth(pct) {
   try { localStorage.setItem('g0dc0d3.artifactWidth', String(clamped.toFixed(1))); } catch {}
 }
 
-function wireVerticalResize(el, { storageKey, cssVar, defaultPx, minPx, maxPx, fromBottom = false, anchorEl = null, onApply = null }) {
+function wireVerticalResize(el, { storageKey, cssVar, defaultPx, minPx, maxPx, fromBottom = false, anchorEl = null, onApply = null, valueAnnouncer = null }) {
   if (!el || el.dataset.splitterWired) return;
   el.dataset.splitterWired = '1';
+  const announce = px => { if (valueAnnouncer) valueAnnouncer(px); };
   const apply = px => {
     const clamped = Math.round(Math.max(minPx, Math.min(maxPx, Number(px) || defaultPx)));
+    announce(clamped);
     if (onApply) { onApply(clamped); return; }
     document.documentElement.style.setProperty(cssVar, `${clamped}px`);
     try { localStorage.setItem(storageKey, String(clamped)); } catch {}
   };
   try {
     const saved = parseFloat(localStorage.getItem(storageKey) || '');
-    if (Number.isFinite(saved)) apply(saved);
+    if (Number.isFinite(saved)) { announce(Math.round(saved)); apply(saved); }
+    else announce(defaultPx);
   } catch {}
   let dragging = false, pointerId = null, startY = 0, startVal = defaultPx;
   const readCurrent = () => {

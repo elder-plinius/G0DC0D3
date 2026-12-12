@@ -132,7 +132,7 @@
         <button class="sidebar-link sidebar-settings-primary" type="button" id="settings-open" aria-keyshortcuts="Meta+, Control+," title="Settings (⌘,)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.6 2.7h2.8l.5 2a5.8 5.8 0 0 1 1.5.9l2-.7 1.4 2.4-1.5 1.4a5.8 5.8 0 0 1 0 1.8l1.5 1.4-1.4 2.4-2-.7a5.8 5.8 0 0 1-1.5.9l-.5 2H8.6l-.5-2a5.8 5.8 0 0 1-1.5-.9l-2 .7-1.4-2.4 1.5-1.4a5.8 5.8 0 0 1 0-1.8L3.2 7.3 4.6 4.9l2 .7a5.8 5.8 0 0 1 1.5-.9z"/><circle cx="10" cy="10" r="2.5"/></svg><span>Settings</span></button>
       </div>
     </aside>
-    <div id="sidebar-splitter" class="panel-splitter sidebar-splitter" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" title="Drag to resize sidebar · Double-click to reset" tabindex="0"></div>
+    <div id="sidebar-splitter" class="panel-splitter sidebar-splitter" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" aria-controls="sidebar" aria-valuemin="140" aria-valuemax="480" aria-valuenow="250" title="Drag to resize sidebar · Arrow keys to resize · Enter to reset · Double-click to reset" tabindex="0"></div>
 
     <header class="app-header">
       <button type="button" class="icon-button header-icon" id="sidebar-toggle" aria-label="Toggle sidebar" aria-controls="sidebar" aria-expanded="true" title="Toggle sidebar"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3" width="15" height="14" rx="2"/><path d="M7.5 3v14"/></svg></button>
@@ -285,7 +285,7 @@
         <div class="autocomplete-popup hidden" id="autocomplete-popup" role="listbox" aria-label="Suggestions"></div>
         <div id="autopilot-live-banner" class="autopilot-live-banner hidden" role="region" aria-label="Conversation Autopilot status"></div>
         <form id="composer-form" class="composer-form">
-          <div id="composer-splitter" class="panel-splitter-h composer-splitter" role="separator" aria-orientation="horizontal" aria-label="Resize message input" title="Drag up or down to resize input · Double-click to auto-size" tabindex="0"></div>
+          <div id="composer-splitter" class="panel-splitter-h composer-splitter" role="separator" aria-orientation="horizontal" aria-label="Resize message input" aria-controls="composer-shell" aria-valuemin="44" aria-valuemax="420" aria-valuenow="96" title="Drag to resize input · Arrow keys to resize · Enter to auto-size · Double-click to auto-size" tabindex="0"></div>
           <button type="button" id="ultra-mode-strip" class="ultra-mode-strip hidden" aria-label="Ultra-Plinian active mode — click to configure"></button>
           <div class="conversation-controls"><label id="composer-delivery-label" hidden>While working <select id="composer-delivery" aria-label="Delivery of follow-up messages"><option value="steer">Send now</option><option value="queue">Add to queue</option><option value="parallel">Ask alongside</option></select></label><button type="button" class="button button-quiet" id="composer-parameters" aria-haspopup="dialog" aria-expanded="false">Model controls</button><span id="composer-delivery-help"></span></div>
           <div class="composer-mentions hidden" id="composer-mentions" role="list" aria-label="Referenced files"></div>
