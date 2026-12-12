@@ -2414,6 +2414,34 @@ $('#overseer-popover')?.addEventListener('click', async event => {
   if (event.target.closest('[data-overseer-pop-settings]')) {
     toggleOverseerPopover(false);
     openSettings('autonomy', { scrollTo: '#overseer-section' });
+    return;
+  }
+  const pickBtn = event.target.closest('[data-overseer-pick]');
+  if (pickBtn) {
+    const slot = pickBtn.dataset.overseerPick;
+    const cur = (overseerData || state.overseer)?.settings || {};
+    openModelPicker(null, pickBtn, {
+      selectedId: slot === 'primary' ? cur.providerId : cur.backupProviderId,
+      onSelect: async (id) => {
+        if (slot === 'primary') {
+          await updateOverseerSettings({ providerId: id, enabled: true });
+        } else {
+          await updateOverseerSettings({ backupProviderId: id });
+        }
+        toggleOverseerPopover(true, { skipReload: true });
+      },
+    });
+    return;
+  }
+  const clearBtn = event.target.closest('[data-overseer-clear]');
+  if (clearBtn) {
+    const slot = clearBtn.dataset.overseerClear;
+    if (slot === 'primary') {
+      updateOverseerSettings({ providerId: null, enabled: false });
+    } else {
+      updateOverseerSettings({ backupProviderId: null });
+    }
+    return;
   }
 });
 $('#overseer-popover')?.addEventListener('change', event => {

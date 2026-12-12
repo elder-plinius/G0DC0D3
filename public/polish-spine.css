@@ -553,7 +553,7 @@ details[open] > .thinking-summary .thinking-hover-hint {
   font-variant-numeric: tabular-nums;
 }
 .overseer-receipt {
-  margin: 10px 0 18px 40px;
+  margin: 0;
   border-left: 2px solid var(--violet, #ad99df);
   background: rgba(184, 164, 239, .05);
   border-radius: 0 8px 8px 0;
@@ -562,7 +562,7 @@ details[open] > .thinking-summary .thinking-hover-hint {
 }
 .overseer-receipt > summary {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
   flex-wrap: wrap;
   padding: 9px 13px;
@@ -600,7 +600,7 @@ details[open] > .thinking-summary .thinking-hover-hint {
   gap: 3px;
 }
 .overseer-audited-draft {
-  margin: 6px 0 10px 40px;
+  margin: 0;
   border: 1px dashed var(--line);
   border-radius: 8px;
   background: var(--panel-soft, rgba(255, 255, 255, .02));
@@ -850,9 +850,11 @@ details[open] > .thinking-summary .thinking-hover-hint {
   white-space: nowrap;
 }
 .live-work-rail .live-work-head {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  padding: 4px 2px;
+  min-height: 30px;
   font-size: .875rem;
-  gap: 10px;
+  gap: 8px;
 }
 .live-work-rail .activity-label {
   min-width: 0;
@@ -1108,15 +1110,18 @@ details[open] > .thinking-summary .thinking-hover-hint {
   word-break: break-word;
 }
 .live-rail-older {
+  position: relative;
+  z-index: 1;
   margin-bottom: 3px;
 }
 .live-rail-older-summary {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 8px;
+  padding: 4px 8px 4px 7px;
   font-size: .73rem;
   color: var(--muted);
+  background: var(--bg);
   cursor: pointer;
   border-radius: 6px;
   list-style: none;
@@ -2228,10 +2233,17 @@ details[open] > .thinking-summary .thinking-live-headline {
 .live-work-rail:has(.thinking-live.is-streaming) #live-rail-reasoning > .thinking-block.thinking-embedded > .thinking-summary,
 .live-work-rail:has(.thinking-live):has(.live-work-head[data-phase="thinking"], .live-work-head[data-phase="responding"]) #live-rail-reasoning > .thinking-block.thinking-embedded > .thinking-summary {
   padding-right: 176px;
+  overflow: hidden;
+}
+.live-work-rail:has(.thinking-live.is-streaming):has(.live-rail-recovery-chip) #live-rail-reasoning > .thinking-block.thinking-embedded > .thinking-summary,
+.live-work-rail:has(.thinking-live):has(.live-work-head[data-phase="thinking"], .live-work-head[data-phase="responding"]):has(.live-rail-recovery-chip) #live-rail-reasoning > .thinking-block.thinking-embedded > .thinking-summary {
+  padding-right: 236px;
+  overflow: hidden;
 }
 .live-work-rail:has(.thinking-live.is-streaming):not(:has(.live-rail-step)) #live-rail-reasoning > .thinking-block.thinking-embedded > .thinking-summary,
 .live-work-rail:has(.thinking-live):has(.live-work-head[data-phase="thinking"], .live-work-head[data-phase="responding"]):not(:has(.live-rail-step)) #live-rail-reasoning > .thinking-block.thinking-embedded > .thinking-summary {
   padding-right: 92px;
+  overflow: hidden;
 }
 
 /* Keep the expand-height button tucked away until the thinking drawer is actually open */
@@ -2330,11 +2342,21 @@ details[open] > .thinking-summary .thinking-live-headline {
   background: color-mix(in srgb, var(--signal, #4ade80) 16%, transparent);
 }
 
-/* 3. Work-group tool summary rail: whisper-quiet when collapsed */
+/* 3. Work-group tool summary rail: whisper-quiet when collapsed, flush with reasoning & prose */
 .work-group-rail:not([open]) {
   border-color: transparent;
   background: transparent;
   padding-left: 0;
+}
+.work-group-rail:not([open]) > .work-group-summary {
+  min-height: 28px;
+  padding: 4px 6px 4px 2px;
+  border-radius: var(--radius);
+  transition: color .15s ease, background .15s ease;
+}
+.work-group-rail:not([open]) > .work-group-summary:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--panel-soft) 75%, transparent);
 }
 .work-group-rail[open] {
   border-color: var(--line-subtle);

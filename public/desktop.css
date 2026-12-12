@@ -951,6 +951,23 @@ body:not(:has(#task-workspace.hidden)) .app-header .details-button {
   border-radius: 8px;
   justify-content: center;
 }
+body:not(:has(#task-workspace.hidden)) .app-header .header-browser-btn:has(.browser-btn-tag:not(.hidden)) {
+  width: auto;
+  padding: 0 9px;
+  gap: 0;
+}
+body:not(:has(#task-workspace.hidden)) .app-header .header-browser-btn:has(.browser-btn-tag:not(.hidden)) > svg {
+  display: none;
+}
+body:not(:has(#task-workspace.hidden)) .app-header .header-conclave-btn:has(.conclave-btn-count:not(.hidden)) {
+  width: auto;
+  padding: 0 7px;
+  gap: 5px;
+}
+body:not(:has(#task-workspace.hidden)) .app-header .header-browser-btn svg,
+body:not(:has(#task-workspace.hidden)) .app-header .header-conclave-btn svg {
+  flex-shrink: 0;
+}
 body:not(:has(#task-workspace.hidden)) .app-header .header-airgap-pill > span:not(.header-cap-dot),
 body:not(:has(#task-workspace.hidden)) .app-header .header-shell-pill > span:not(.header-cap-dot),
 body:not(:has(#task-workspace.hidden)) .app-header .header-split-btn > span,

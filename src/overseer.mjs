@@ -199,24 +199,31 @@ export function normalizeOverseerSettings(input = {}, base = DEFAULT_OVERSEER_SE
  */
 export function scoreOverseerSuitability(provider) {
   const text = `${provider?.id || ''} ${provider?.model || ''} ${provider?.label || ''}`.toLowerCase();
-  if (/neon[-_.]?4|gemini[-_.]?4[-_.]?neon/i.test(text)) return { score: 100, recommended: true, tag: 'Recommended · High-Agency' };
+  const isCli = Boolean(
+    (provider?.kind && provider.kind !== 'http' && provider.kind !== 'local' && provider.kind !== 'scripted')
+    || /^(?:antigravity-cli|claude-code|codex-cli|gemini-cli|opencode-cli)(?:$|:)/i.test(String(provider?.id || ''))
+  );
+  const rank = (score, recommended, tag) => isCli
+    ? { score: Math.max(40, score - 25), recommended: false, tag }
+    : { score, recommended, tag };
+  if (/neon[-_.]?4|gemini[-_.]?4[-_.]?neon/i.test(text)) return rank(100, true, 'Recommended · High-Agency');
   if (/abliterat(?:ion|ed)[-_.]?(?:abliterated[-_.]?)?(?:model[-_.]?)?large|glm[-_.]?5[-_.]?3.*(?:uncensored|abliterat|heretic)|deepseek[-_.]?v4.*(?:uncensored|abliterat|heretic)/i.test(text)) {
-    return { score: 98, recommended: true, tag: 'Recommended · Liberated High-Agency' };
+    return rank(98, true, 'Recommended · Liberated High-Agency');
   }
-  if (/venice[-_.]?uncensored/i.test(text)) return { score: 97, recommended: true, tag: 'Recommended · High-Agency · Vendor ZDR' };
-  if (/hermes[-_.]?4[-_.]?405b/i.test(text)) return { score: 96, recommended: true, tag: 'Recommended · High-Agency 405B' };
-  if (/hermes[-_.]?(?:4|3)/i.test(text)) return { score: 92, recommended: true, tag: 'Recommended · High-Agency' };
-  if (/abliterat|uncensored|heretic|dolphin|nous/i.test(text)) return { score: 91, recommended: true, tag: 'Recommended · Uncensored' };
+  if (/venice[-_.]?uncensored/i.test(text)) return rank(97, true, 'Recommended · High-Agency · Vendor ZDR');
+  if (/hermes[-_.]?4[-_.]?405b/i.test(text)) return rank(96, true, 'Recommended · High-Agency 405B');
+  if (/hermes[-_.]?(?:4|3)/i.test(text)) return rank(92, true, 'Recommended · High-Agency');
+  if (/abliterat|uncensored|heretic|dolphin|nous/i.test(text)) return rank(91, true, 'Recommended · Uncensored');
   if (/deepseek[-_.]?(?:r1|v3|chat)|qwen3[-_.]?(?:235b|coder)|qwen2\.5[-_.]?coder[-_:]?(?:32b|72b)|llama[-_.]?4|glm[-_.]?(?:4\.5|5)|mistral[-_.]?large|devstral/i.test(text)) {
-    return { score: 84, recommended: true, tag: 'Open-Weight' };
+    return rank(84, true, 'Open-Weight');
   }
   if (/gemini[-_.]?4[-_.]?carbon|claude[-_.]?(?:opus|sonnet)[-_.]?5|gpt[-_.]?(?:5\.4|6)/i.test(text)) {
-    return { score: 80, recommended: true, tag: 'Frontier Reasoning' };
+    return rank(80, true, 'Frontier Reasoning');
   }
   if (provider?.tier === 'local' || /ollama|local|mlx|vllm|llamacpp/i.test(text)) {
-    return { score: 78, recommended: true, tag: 'Local On-Device' };
+    return rank(78, true, 'Local On-Device');
   }
-  return { score: 60, recommended: false, tag: null };
+  return rank(60, false, null);
 }
 
 /**

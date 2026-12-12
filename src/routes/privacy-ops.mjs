@@ -20,8 +20,16 @@ export async function handlePrivacyOpsRoutes({ req, res, url, readBody, readOpti
     send(res, 200, await runtime.getBrowserInfo());
     return true;
   }
-  if (req.method === 'GET' && url.pathname === '/api/overseer') { send(res, 200, runtime.getOverseer()); return true; }
-  if (req.method === 'PATCH' && url.pathname === '/api/overseer') { send(res, 200, runtime.updateOverseer(await readBody(req))); return true; }
+  if (req.method === 'GET' && url.pathname === '/api/overseer') {
+    await runtime.catalog?.list?.().catch(() => {});
+    send(res, 200, runtime.getOverseer());
+    return true;
+  }
+  if (req.method === 'PATCH' && url.pathname === '/api/overseer') {
+    await runtime.catalog?.list?.().catch(() => {});
+    send(res, 200, runtime.updateOverseer(await readBody(req)));
+    return true;
+  }
   if (req.method === 'GET' && url.pathname === '/api/overwatch') { send(res, 200, runtime.getOverwatch()); return true; }
   if (req.method === 'PATCH' && url.pathname === '/api/overwatch') { send(res, 200, runtime.updateOverwatch(await readBody(req))); return true; }
   if (req.method === 'POST' && url.pathname === '/api/overwatch/sweep') {
