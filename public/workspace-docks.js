@@ -1,6 +1,17 @@
 /* G0DC0D3 Workspace Docks, Command Palette & Live SSE Streaming Controller (split from app.js) */
 'use strict';
 
+// Announce splitter size changes to AT via the ARIA slider pattern. Bounds
+// come from the callers; clamp keeps aria-valuenow inside [min,max].
+function setSplitterValue(el, px, min, max) {
+  if (!el) return;
+  const clamped = Math.round(Math.max(min, Math.min(max, Number(px) || 0)));
+  el.setAttribute('aria-valuemin', String(min));
+  el.setAttribute('aria-valuemax', String(max));
+  el.setAttribute('aria-valuenow', String(clamped));
+  el.setAttribute('aria-valuetext', `${clamped} pixels`);
+}
+
 function initPanelSplitters() {
   // 1) Left sidebar splitter (works in normal mode & split-screen artifact mode)
   const sidebarSplitter = $('#sidebar-splitter');
@@ -15,6 +26,7 @@ function initPanelSplitters() {
       const maxW = Math.min(maxByCenter, splitMode ? Math.min(360, Math.round(window.innerWidth * 0.32)) : Math.min(480, Math.round(window.innerWidth * 0.45)));
       const defW = splitMode ? 184 : 250;
       const clamped = Math.round(Math.max(minW, Math.min(maxW, Number(px) || defW)));
+      setSplitterValue(sidebarSplitter, clamped, minW, maxW);
       const cssVar = splitMode ? '--sidebar-split-width' : '--sidebar-width';
       const key = splitMode ? 'g0dc0d3.sidebarSplitWidth' : 'g0dc0d3.sidebarWidth';
       document.documentElement.style.setProperty(cssVar, `${clamped}px`);
@@ -23,6 +35,7 @@ function initPanelSplitters() {
     try {
       const saved = parseFloat(localStorage.getItem('g0dc0d3.sidebarWidth') || '');
       if (Number.isFinite(saved)) applySidebar(saved, false);
+      else setSplitterValue(sidebarSplitter, 250, 170, 480);
       const savedSplit = parseFloat(localStorage.getItem('g0dc0d3.sidebarSplitWidth') || '');
       if (Number.isFinite(savedSplit)) applySidebar(savedSplit, true);
     } catch {}
@@ -116,6 +129,7 @@ function initPanelSplitters() {
     minPx: 44,
     maxPx: 420,
     fromBottom: true,
+    valueAnnouncer: px => setSplitterValue(composerSplitter, px, 44, 420),
     onApply: px => applyComposerHeight(px),
   });
 

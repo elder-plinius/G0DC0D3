@@ -723,6 +723,12 @@ try {
             ['#loops-sidebar-btn', 3.5],
             ['#composer-input', 4.5],
             ['.composer-option', 3.2],
+            // Issue #52: muted-text surfaces flagged by axe in light themes
+            ['.sidebar-section-title', 4.5],
+            ['.sidebar-empty', 4.5],
+            ['.sidebar-link kbd', 4.5],
+            ['.transparency-group-title', 4.5],
+            ['.shortcuts-group-title', 4.5],
           ];
           const bad = [];
           let minRatio = 99;
@@ -760,6 +766,44 @@ try {
       await ev(`(() => { window.G0DThemes?.apply?.('minimal', { persist: false, notify: false }); return true; })()`);
       assert.deepEqual(failures, [], `WCAG contrast failures: ${failures.join(' | ')}`);
       return `${themeIds.length}/${themeIds.length} themes PASS · ${summary.join(' ')}`;
+    });
+
+    await runCheck('Layer 8b · Issue #52 Separator Semantics Gate (role/controls/values)', async () => {
+      const sem = await ev(`(() => {
+        const check = (sel) => {
+          const el = document.querySelector(sel);
+          if (!el) return { sel, missing: 'absent' };
+          const cs = getComputedStyle(el);
+          const rect = el.getBoundingClientRect();
+          return {
+            sel,
+            role: el.getAttribute('role'),
+            orientation: el.getAttribute('aria-orientation'),
+            label: el.getAttribute('aria-label'),
+            controls: el.getAttribute('aria-controls'),
+            controlsResolves: !!(el.getAttribute('aria-controls') && document.getElementById(el.getAttribute('aria-controls'))),
+            valuemin: el.getAttribute('aria-valuemin'),
+            valuemax: el.getAttribute('aria-valuemax'),
+            valuenow: el.getAttribute('aria-valuenow'),
+            tabIndex: el.tabIndex,
+            visible: rect.width > 0 && rect.height > 0 && cs.display !== 'none',
+          };
+        };
+        return [check('#sidebar-splitter'), check('#composer-splitter')];
+      })()`);
+      const problems = [];
+      for (const s of sem) {
+        if (s.missing) { problems.push(s.sel + ' absent'); continue; }
+        if (s.role !== 'separator') problems.push(s.sel + ' role=' + s.role);
+        if (!s.orientation) problems.push(s.sel + ' no aria-orientation');
+        if (!s.label) problems.push(s.sel + ' no accessible name');
+        if (!s.controlsResolves) problems.push(s.sel + ' aria-controls unresolved');
+        if (!s.valuemin || !s.valuemax || !s.valuenow) problems.push(s.sel + ' incomplete value triple');
+        else if (Number(s.valuenow) < Number(s.valuemin) || Number(s.valuenow) > Number(s.valuemax)) problems.push(s.sel + ' aria-valuenow outside [valuemin,valuemax]');
+        if (s.visible && s.tabIndex !== 0) problems.push(s.sel + ' visible but not focusable');
+      }
+      assert.deepEqual(problems, [], `splitter semantics problems: ${problems.join(' | ')}`);
+      return sem.map(s => `${s.sel}: now=${s.valuenow} in [${s.valuemin},${s.valuemax}] controls#${s.controls}`).join(' · ');
     });
 
     await runCheck('Layer 9 · Multi-Viewport Responsive, Zero-Overflow & Clean-DOM Gate (1280×800, 1024×720, 860×680)', async () => {
