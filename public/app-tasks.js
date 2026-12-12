@@ -1775,12 +1775,15 @@ async function loadVeniceCatalog(force = false) {
   renderComposer();
 }
 function renderVeniceCatalog() {
+  // The composer can load the catalog before the deferred Settings UI mounts.
+  const section = $('#venice-browser');
+  if (!section || typeof renderRaceOptions !== 'function') return;
   const task = typeof settingsTask === 'function' ? settingsTask() : (settingsTaskId ? selectedData?.task : null);
   renderRaceOptions(task);
   const saved = task ? taskProviders(task) : newConversationProviders();
   const primary = task?.providerId || saved[0];
   const backup = $('#venice-backup');
-  $('#venice-browser').hidden = !veniceCatalog.connected || (task && task.workspaceKind !== 'conversation');
+  section.hidden = !veniceCatalog.connected || (task && task.workspaceKind !== 'conversation');
   const backups = veniceCatalog.models.filter(m => m.id !== primary);
   const key = JSON.stringify(backups.map(m => [m.id,m.label]));
   if (settingsListContents.get(backup) !== key) {

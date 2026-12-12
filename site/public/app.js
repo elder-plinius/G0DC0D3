@@ -214,7 +214,7 @@
       const rel = await res.json();
       const tag = typeof rel?.tag_name === 'string' ? rel.tag_name : '';
       const assets = Array.isArray(rel?.assets) ? rel.assets : [];
-      if (!tag) return;
+      if (rel?.draft || rel?.prerelease || !/^v\d+\.\d+\.\d+$/.test(tag)) return;
 
       const badge = $('#release-badge-text');
       if (badge) badge.textContent = `${tag} · Open Source (AGPL-3.0) · Zero Telemetry · 0 npm Dependencies`;

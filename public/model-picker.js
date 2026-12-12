@@ -347,7 +347,7 @@ function positionModelPicker() {
   const dialog = $('#model-picker');
   if (!dialog.open) return;
   const anchor = pickerReturnFocus?.getBoundingClientRect();
-  const inSettings = $('#settings-dialog').open;
+  const inSettings = $('#settings-dialog')?.open;
   dialog.style.width = `${Math.min(480, window.innerWidth - 24)}px`;
   dialog.style.maxHeight = `${Math.min(560, window.innerHeight - 32)}px`;
   const left = inSettings || !anchor ? (window.innerWidth - dialog.offsetWidth) / 2 : anchor.left;
@@ -871,7 +871,7 @@ async function selectModel(id, {scope = pickerScope, backup} = {}) {
     const pickedLabel = providerById(id)?.label || id;
     if (queuedNext) toast(`Queued ${pickedLabel} for your next message.`);
     else if (keptActive) toast(`Kept ${pickedLabel} for your next message.`);
-    if ($('#settings-dialog').open) {
+    if ($('#settings-dialog')?.open) {
       renderModelSettings();
       const fbCount = Math.max(0, providerIds.length - 1);
       const msg = queuedNext
@@ -882,7 +882,7 @@ async function selectModel(id, {scope = pickerScope, backup} = {}) {
     return true;
   } finally {
     routeBusy = false;
-    if ($('#settings-dialog').open) renderModelSettings();
+    if ($('#settings-dialog')?.open) renderModelSettings();
     renderModelPicker();
   }
 }
@@ -926,7 +926,7 @@ async function choosePickerModel(id) {
       return;
     }
     if (await selectModel(targetId)) {
-      const fromSettings = $('#settings-dialog').open;
+      const fromSettings = $('#settings-dialog')?.open;
       if (!fromSettings) pickerReturnFocus = $('#composer-input');
       $('#model-picker').close();
     }

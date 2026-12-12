@@ -341,3 +341,14 @@ test('Windows update opener invokes explorer.exe with verbatim /select,"<path>" 
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test('stable updater ignores development tags even when release metadata disagrees', async () => {
+  for (const [tag_name, prerelease] of [['v1.0.0-dev.1', false], ['v1.0.0', true]]) {
+    const result = await checkForUpdates({
+      currentVersion: '0.4.0',
+      fetchImpl: async () => Response.json({ tag_name, prerelease }),
+    });
+    assert.equal(result.updateAvailable, false);
+    assert.equal(result.downloadAsset, null);
+  }
+});

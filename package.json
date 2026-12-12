@@ -27,6 +27,7 @@
     "start": "node src/server.mjs",
     "pretest": "node --check test/smoke.test.mjs",
     "test": "node --import ./test/helpers/isolated-home.mjs --test --test-concurrency=4 test/*.test.mjs",
+    "test:two-workers": "npm run pretest && node --import ./test/helpers/isolated-home.mjs --test --test-concurrency=2 test/*.test.mjs",
     "bench": "node bench/run.mjs",
     "bench:self-opt": "node --import ./test/helpers/isolated-home.mjs bench/self-opt-eval.mjs",
     "smoke": "node --import ./test/helpers/isolated-home.mjs bench/smoke-e2e.mjs",

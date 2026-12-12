@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { HttpProvider } from '../src/providers-http.mjs';
+import { localEffortHints } from '../src/provider-reasoning.mjs';
 
 async function fixture(t, config = {}) {
   const bodies = [];
@@ -121,11 +122,16 @@ test('direct Gemini uses its native thinking config on turns and continuations',
 
 for (const stack of ['ollama', 'mlx', 'mlx-vlm', 'llamacpp', 'vllm']) test(`${stack} uses its own reasoning dialect on every effort and continuation`, async t => {
   const { provider, bodies } = await fixture(t, { model: 'Qwen4-8B', tier: 'local', inferenceStack: stack });
+  const preview = localEffortHints(provider);
   for (const effort of ['fast', 'medium', 'high', 'max']) {
     await provider.turn(context(effort));
     await provider.continueTurn(context(effort), 'Partial.');
     for (const body of bodies.slice(-2)) {
       const budget = { fast: 128, medium: 2048, high: 8192, max: 24576 }[effort];
+      const hint = body.chat_template_kwargs?.enable_thinking === false || body.reasoning_effort === 'none'
+        ? 'off' : body.thinking_budget ?? body.thinking_token_budget ?? body.reasoning_budget_tokens
+          ?? body.reasoning_effort ?? body.chat_template_kwargs?.reasoning_effort;
+      assert.equal(preview[effort], hint);
       assert.equal(body.reasoning_budget, undefined, 'do not send an unsupported legacy field');
       if (stack === 'ollama') {
         assert.equal(body.reasoning_effort, { fast: 'none', medium: 'medium', high: 'high', max: 'high' }[effort]);

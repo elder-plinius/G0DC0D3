@@ -36,6 +36,36 @@ test('local-engine: scanLocalGgufModels finds LM Studio & G0DM0D3 GGUFs and skip
   }
 });
 
+test('local-engine: a full root never hides later installations or double counts 100+ shards', async t => {
+  const dir = await fs.mkdtemp(path.join(tmpdir(), 'g0d-library-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const own = path.join(dir, 'models');
+  const lm = path.join(dir, '.lmstudio', 'models');
+  await fs.mkdir(own);
+  await fs.mkdir(lm, { recursive: true });
+  for (let n = 0; n < 601; n++) await fs.writeFile(path.join(own, `other-${n}.txt`), '');
+  const pad = n => String(n).padStart(5, '0');
+  for (const parts of [2, 99, 100, 128]) {
+    for (let i = 1; i <= parts; i++) {
+      await fs.writeFile(path.join(lm, `model-${pad(i)}-of-${pad(parts)}.gguf`), 'x');
+    }
+  }
+  const single = path.join(lm, 'single.gguf');
+  await fs.writeFile(single, 'x');
+  const files = await scanLocalGgufModels({ dataDir: dir, homeDir: dir, minBytes: 1 });
+  assert.equal(files.length, 5);
+  assert.ok(files.every(m => m.source === 'lmstudio' && (m.filePath === single || m.fileName.includes('-00001-of-'))));
+  await fs.truncate(single, 50 * 1024 * 1024);
+  const manager = createLocalEngineManager({ dataDir: dir, homeDir: dir });
+  t.after(() => manager.close());
+  const status = await manager.getStatus();
+  assert.equal(status.ggufScanPartial, true);
+  assert.equal(status.ggufModels[0].filePath, single);
+  assert.equal((await manager.getStatus()).ggufScanPartial, true);
+  await fs.unlink(path.join(own, 'other-600.txt'));
+  assert.equal((await manager.getStatus({ refresh: true })).ggufScanPartial, false);
+});
+
 test('local-engine: discovery is bounded, file budgets and disabled state are enforced', async () => {
   const dir = await fs.mkdtemp(path.join(tmpdir(), 'g0d-engine-boundaries-'));
   let enabled = true;
