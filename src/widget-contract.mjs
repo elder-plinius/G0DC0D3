@@ -109,7 +109,7 @@ export function planWidgetRequest(prompt, heuristic, answers = {}) {
   if (heuristic.kind==='stock'&&/\b(?:EUR|GBP|JPY|CAD|AUD)\b/.test(s)) return unsupported('Stock widgets show the exchange-reported quote currency. Currency-converted stock prices are not supported.');
   if (heuristic.kind==='stock'&&!/\$[A-Z]{1,6}\b|\b[A-Z]{2,6}\b|\b(?:apple|nvidia|tesla|microsoft|amazon|google|meta)\b/.test(s)) return ask('Which stock or ETF symbols should this widget track?');
   if (heuristic.kind==='crypto') {
-    const symbols=[...new Set((s.match(/\b(?:BTC|ETH|SOL|DOGE|ADA|XRP|AVAX|SUI|TAO|XMR|ZEC|BNB|LTC|LINK|DOT|ATOM)\b/gi)||[]).map(x=>x.toUpperCase()))];
+    const symbols=[...new Set((s.match(/\b(?:BTC|ETH|SOL|DOGE|ADA|XRP|AVAX|SUI|TAO|XMR|XNO|ZEC|BNB|LTC|LINK|DOT|ATOM)\b/gi)||[]).map(x=>x.toUpperCase()))];
     if (!symbols.length&&!/\b(?:bitcoin|ethereum|solana|dogecoin|cardano|monero|zcash)\b/i.test(s)) return ask('Which crypto symbols should this widget track?');
     if (symbols.length>3) return ask('Choose up to three crypto symbols for this widget; additional symbols would be dropped.');
     if (/\b(?:history|historical|chart|buy|sell)\b/i.test(s)) return unsupported('Crypto widgets show current USD prices and available 24-hour changes. Historical charts and trading are not supported.');

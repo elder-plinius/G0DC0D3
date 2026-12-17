@@ -50,6 +50,7 @@ const CRYPTO_ID_MAP = Object.freeze({
   OP: 'optimism',
   PEPE: 'pepe',
   XMR: 'monero',
+  XNO: 'nano',
   ZEC: 'zcash',
   TAO: 'bittensor',
   HYPE: 'hyperliquid',
@@ -70,6 +71,7 @@ const CRYPTO_SYMBOL_ALIASES = Object.freeze({
   CHAINLINK: 'LINK',
   LITECOIN: 'LTC',
   MONERO: 'XMR',
+  NANO: 'XNO',
   ZCASH: 'ZEC',
   BITTENSOR: 'TAO',
 });
@@ -501,7 +503,7 @@ export function fallbackWidgetFromPrompt(prompt) {
   }
 
   // 4. Live Crypto tracker
-  if (/\b(btc|bitcoin|eth|ethereum|sol|solana|doge|dogecoin|xrp|crypto|coin|token|ada|avax|sui|tao|xmr|zec|hype|pepe)\b/.test(low)) {
+  if (/\b(btc|bitcoin|eth|ethereum|sol|solana|doge|dogecoin|xrp|crypto|coin|token|ada|avax|sui|tao|xmr|xno|zec|hype|pepe)\b/.test(low)) {
     const found = [];
     for (const token of Object.keys(CRYPTO_ID_MAP)) {
       if (new RegExp(`\\b${token}\\b`, 'i').test(s)) {

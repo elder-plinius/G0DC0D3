@@ -10,6 +10,7 @@ import {
   sanitizeWidgetSpec,
   LIVE_WIDGET_KINDS,
 } from '../src/widget-engine.mjs';
+import { planWidgetRequest } from '../src/widget-contract.mjs';
 
 test('Widget Engine v2: resolves all 18 interactive & live widget kinds cleanly', () => {
   const cases = [
@@ -219,4 +220,28 @@ test('Widget Engine v2 audit regressions: localOnly:true, forecastDays, retry ba
   for (let i = 0; i < 60; i++) { timerNow += 1000; capturedTick(); }
   assert.equal(timers.get('focus').remaining, 30, '90s timer must reach 30s after 60 ticks even while dashboard is hidden');
   assert.equal(renderTicks, 0, 'hidden dashboard should skip DOM re-renders while still advancing timers');
+});
+
+test('Crypto widget: XNO (Nano) is priced through its CoinGecko id "nano"', async (t) => {
+  const urls = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    urls.push(String(url));
+    if (String(url).includes('api.coingecko.com')) {
+      return Response.json({ nano: { usd: 0.91, usd_24h_change: 1.5 } });
+    }
+    return new Response('not found', { status: 404 });
+  });
+
+  const res = await fetchWidgetData({ kind: 'crypto', config: { symbols: ['XNO'] }, forceRefresh: true }, { privacy: { localOnly: false } });
+  assert.equal(res.ok, true, res.error);
+  assert.deepEqual(res.data.quotes, [{ symbol: 'XNO', price: 0.91, change24h: 1.5 }]);
+  assert.ok(new URL(urls[0]).searchParams.get('ids') === 'nano', `expected ids=nano, got ${urls[0]}`);
+
+  // The coin name normalizes to the ticker, like BITCOIN -> BTC.
+  assert.deepEqual(sanitizeWidgetSpec({ kind: 'crypto', config: { symbols: ['nano'] } }).config.symbols, ['XNO']);
+
+  const w = fallbackWidgetFromPrompt('XNO live price');
+  assert.equal(w.kind, 'crypto');
+  assert.deepEqual(w.config.symbols, ['XNO']);
+  assert.equal(planWidgetRequest('XNO live price', w).status, 'ready');
 });
