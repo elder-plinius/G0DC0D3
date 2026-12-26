@@ -257,12 +257,19 @@ async function purgeTaskAction(task) {
   }
 }
 
+/** Copy text that is still loading. Safari and the Mac app only allow it when the copy starts with the click. */
+async function copyWhenReady(text) {
+  if (typeof ClipboardItem !== 'function' || !navigator.clipboard?.write) return navigator.clipboard.writeText(await text);
+  await navigator.clipboard.write([new ClipboardItem({ 'text/plain': text.then(value => new Blob([value], { type: 'text/plain' })) })]);
+  await text;
+}
+const copyProblem = (error, fallback) => error?.name === 'NotAllowedError' ? 'The clipboard is blocked. Click the window and try again.' : error?.message || fallback;
+
 async function copyTranscriptAction(task, triggerBtn = null) {
   if (!task) return false;
   if (triggerBtn) triggerBtn.disabled = true;
   try {
-    const res = await api(`/api/tasks/${encodeURIComponent(task.id)}/transcript?format=json`);
-    await navigator.clipboard.writeText(res.transcript || '');
+    await copyWhenReady(api(`/api/tasks/${encodeURIComponent(task.id)}/transcript?format=json`).then(res => res.transcript || ''));
     if (triggerBtn) {
       if (!triggerBtn.dataset.defaultLabel) triggerBtn.dataset.defaultLabel = triggerBtn.textContent.trim() || 'Copy transcript';
       triggerBtn.classList.add('copied');
@@ -276,7 +283,7 @@ async function copyTranscriptAction(task, triggerBtn = null) {
     toast('Markdown transcript copied.');
     return true;
   } catch (error) {
-    toast(error?.message || 'Could not copy transcript.');
+    toast(copyProblem(error, 'Could not copy the transcript.'));
     return false;
   } finally {
     if (triggerBtn) triggerBtn.disabled = false;
@@ -736,21 +743,29 @@ async function togglePlanMode(task, explicitEnabled) {
   }
 }
 
+const TEXTLESS_COMMANDS = new Set(['/fast', '/godmode', '/godcode', '/system', '/schemas', '/prefill', '/inject', '/compact', '/diff', '/prompts', '/retitle',
+  '/export', '/privacy', '/zdr', '/import', '/migrate', '/schedules', '/schedule', '/cron', '/crons', '/alerts', '/notifications', '/sounds', '/mute', '/help',
+  '/router', '/ultra', '/settings', '/fixtures', '/benchmark']);
+
 async function executeSlashCommand(raw) {
   const trimmed = raw.trim();
   if (!trimmed.startsWith('/')) return { handled: false };
   const parts = trimmed.split(/\s+/);
   const cmd = parts[0].toLowerCase();
-  const arg = parts.slice(1).join(' ').trim();
+  const arg = trimmed.slice(parts[0].length).trim();
   const key = selectedId || 'welcome';
   const task = selectedData?.task?.id === selectedId ? selectedData.task : null;
+  // Text after a command that takes none stays in the composer.
   const clearInput = () => {
-    if (composerDrafts.get(key) === raw) saveComposerDraft(key, '');
-    if (composerScope === key) { $('#composer-input').value = ''; resizeComposer(); }
+    const kept = TEXTLESS_COMMANDS.has(cmd) ? arg : '';
+    if (composerDrafts.get(key) === raw) saveComposerDraft(key, kept);
+    if (composerScope === key) { $('#composer-input').value = kept; resizeComposer(); }
     composerErrors.delete(key);
     renderComposer();
   };
   if (cmd === '/plan') {
+    // "/plan <message>" switches to Plan Mode, then sends the message.
+    if (arg) return await togglePlanMode(task, true) ? { handled: false, overrideMessage: arg } : { handled: true };
     clearInput();
     await togglePlanMode(task, true);
     return { handled: true };
@@ -794,6 +809,7 @@ async function executeSlashCommand(raw) {
       clearInput();
       return { handled: true };
     }
+    if (arg) return await togglePlanMode(task, false) ? { handled: false, overrideMessage: arg } : { handled: true };
     clearInput();
     await togglePlanMode(task, false);
     return { handled: true };
@@ -1052,7 +1068,7 @@ async function executeSlashCommand(raw) {
   }
   if (cmd === '/help') {
     clearInput();
-    toast('Commands: /plan, /build, /compact, /diff, /undo, /fork, /export, /remember, /memory, /skill, /model, /router, /review, /test, /harness, /help');
+    toast('Type / in the message box to see every command.');
     dismissDrawers();
     if (!$('#shortcuts-dialog')?.open) $('#shortcuts-dialog')?.showModal();
     return { handled: true };
@@ -1064,7 +1080,8 @@ async function executeSlashCommand(raw) {
   }
   if (cmd === '/ultra') {
     clearInput();
-    await toggleUltra(task);
+    const wasOn = RecoveryUI.presentation(task, Date.now(), newConversationProviders()).enabled;
+    if (await toggleUltra(task)) toast(`Godmode recovery is ${wasOn ? 'off' : 'on'}.`);
     return { handled: true };
   }
   if (cmd === '/settings') {

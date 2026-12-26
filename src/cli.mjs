@@ -71,6 +71,10 @@ for (let i = 0; i < rawArgv.length; i++) {
     positionals.push(tok);
   }
 }
+const KNOWN_OPTIONS = new Set([...BOOLEAN_FLAGS,
+  'add-dir', 'apply', 'at', 'auto', 'calls', 'cron', 'data', 'dir', 'effort', 'expr', 'fixture', 'for', 'max-cost', 'mode', 'model', 'name', 'objective', 'on-approval', 'output', 'patch', 'preset', 'prompt', 'providers', 'recoveries', 'scenario', 'source', 'sync', 'timeout', 'undo', 'workflow', 'workspace-mode']);
+const unknownOption = [...parsedOptions.keys(), ...parsedFlags].find(name => !KNOWN_OPTIONS.has(name));
+if (unknownOption !== undefined && !parsedFlags.has('help')) throw new Error(`Unknown option --${unknownOption}. Run \`godmode --help\` to see the options.`);
 const option = name => parsedOptions.get(name);
 const hasFlag = name => parsedFlags.has(name) || parsedOptions.has(name);
 function defaultDirectory() {
@@ -133,17 +137,17 @@ function chatHelpText() {
   ].join('\n');
 }
 
-function openDesktopApp(url) {
-  if (process.platform === 'darwin') {
-    execFile('open', ['-a', 'G0DM0D3'], (err) => {
-      if (err && url) execFile('open', [url], () => {});
-    });
-  } else if (process.platform === 'linux' && url) {
-    execFile('xdg-open', [url], () => {});
-  } else if (process.platform === 'win32' && url) {
-    execFile('cmd', ['/c', 'start', '', url], () => {});
-  }
+/** Open the app window. Resolves to false when nothing could be opened. */
+async function openDesktopApp(url) {
+  const opens = (file, args) => new Promise(done => execFile(file, args, error => done(!error)));
+  if (process.platform === 'darwin') return await opens('open', ['-a', 'G0DM0D3']) || Boolean(url) && await opens('open', [url]);
+  if (!url) return false;
+  return process.platform === 'win32' ? opens('cmd', ['/c', 'start', '', url]) : opens('xdg-open', [url]);
 }
+const openedText = (opened, url) => opened ? 'Opened G0DM0D3.' : url ? `Could not open a window. Visit ${url} in your browser.` : 'G0DM0D3 is not running and could not be opened. Start the app, then try again.';
+
+/** A script should see a failure when a one-shot task did not finish. */
+const unfinished = task => !task || Boolean(task.pendingApproval) || ['blocked', 'failed', 'paused', 'paused_budget', 'cancelled'].includes(task.status);
 
 function formatPipedPrompt(promptText, pipedInput) {
   if (!pipedInput) return promptText;
@@ -250,7 +254,7 @@ async function runDaemonChat(session, pipedInput = '') {
   try {
     const lines = oneShotPrompt ? [oneShotPrompt] : rl;
     for await (const rawLine of lines) {
-      const line = rawLine.trim();
+      let line = rawLine.trim();
       if (!line) {
         if (isTTY && !oneShotPrompt) { rl.setPrompt(promptText()); rl.prompt(); }
         continue;
@@ -261,7 +265,7 @@ async function runDaemonChat(session, pipedInput = '') {
         const arg = rest.join(' ').trim();
         if (cmd === '/quit' || cmd === '/exit') break;
         else if (cmd === '/help') out(chatHelpText());
-        else if (cmd === '/open') { openDesktopApp(session.baseUrl); out('Opened G0DM0D3.app.'); }
+        else if (cmd === '/open') out(openedText(await openDesktopApp(session.baseUrl), session.baseUrl));
         else if (cmd === '/plan') { currentPlanMode = true; out('Switched to Plan Mode.'); }
         else if (cmd === '/build') { currentPlanMode = false; out('Switched to Build Mode.'); }
         else if (cmd === '/clear') { taskId = null; seenSeq = 0; out('Started fresh conversation.'); }
@@ -285,8 +289,11 @@ async function runDaemonChat(session, pipedInput = '') {
         } else {
           out(`Unknown command ${cmd}. Type /help for commands.`);
         }
-        if (isTTY) { rl.setPrompt(promptText()); rl.prompt(); }
-        continue;
+        if ((cmd === '/plan' || cmd === '/build') && arg) line = line.slice(rawCmd.length).trim();
+        else {
+          if (isTTY) { rl.setPrompt(promptText()); rl.prompt(); }
+          continue;
+        }
       }
 
       if (!taskId) {
@@ -314,6 +321,7 @@ async function runDaemonChat(session, pipedInput = '') {
       } else {
         if (text) out(oneShotPrompt ? text : `\n${text}\n`);
         statusOut(c.dim(`[${finished?.status || 'done'} · ${finished?.providerId || providerIds[0]} · calls ${finished?.calls ?? 0}]`));
+        if (oneShotPrompt && unfinished(finished)) process.exitCode = 1;
         if (finished?.finishWarning) statusOut(c.yellow(finished.finishWarning));
         if (finished?.blocker?.message) statusOut(c.yellow(`Note: ${finished.blocker.message}`));
       }
@@ -348,6 +356,7 @@ async function runChat(runtime, providers, pipedInput = '') {
   const fixtureId = option('fixture');
   const rawPrompt = option('prompt')?.trim() || '';
   const oneShotPrompt = formatPipedPrompt(rawPrompt, pipedInput);
+  if (!oneShotPrompt && command === 'tui' && !process.stdin.isTTY) throw new Error('Nothing to do. Give a prompt, as in `godmode "fix the tests"`, or run `godmode` in a terminal.');
   const explicitProviders = option('providers')?.split(',').map(s => s.trim()).filter(Boolean);
   const allAvail = [...providers.values()].filter(p => p && p.available !== false);
   const liveProviders = allAvail.filter(p => p.kind !== 'scripted').map(p => p.id);
@@ -410,7 +419,7 @@ async function runChat(runtime, providers, pipedInput = '') {
   try {
     const lines = oneShotPrompt ? [oneShotPrompt] : rl;
     for await (const rawLine of lines) {
-      const line = rawLine.trim();
+      let line = rawLine.trim();
       if (!line) {
         if (isTTY) { rl.setPrompt(promptText()); rl.prompt(); }
         continue;
@@ -464,10 +473,10 @@ async function runChat(runtime, providers, pipedInput = '') {
               for (const check of result.checks || []) out(`  [${check.status}] ${check.name}: ${check.detail || ''}`);
             }
           } else if (cmd === '/open') {
-            openDesktopApp();
-            out('Opened G0DM0D3.app.');
+            out(openedText(await openDesktopApp()));
           } else if (cmd === '/model') {
-            const availList = [...providers.values()].filter(p => p && p.available !== false);
+            const usable = [...providers.values()].filter(p => p && p.available !== false), real = usable.filter(p => p.kind !== 'scripted');
+            const availList = real.length ? real : usable;
             const liveIds = availList.map(p => p.id);
             if (!arg) {
               out(`Active: ${task?.providerId || providerIds[0]}\nAvailable: ${liveIds.slice(0, 20).join(', ')}`);
@@ -540,9 +549,14 @@ async function runChat(runtime, providers, pipedInput = '') {
           }
         } catch (err) {
           out(`Error: ${err.message}`);
+          if (oneShotPrompt) process.exitCode = 1;
         }
-        if (isTTY) { rl.setPrompt(promptText()); rl.prompt(); }
-        continue;
+        // "/plan <message>" switches mode and then sends the message.
+        if ((cmd === '/plan' || cmd === '/build') && arg) line = line.slice(rawCmd.length).trim();
+        else {
+          if (isTTY) { rl.setPrompt(promptText()); rl.prompt(); }
+          continue;
+        }
       }
 
       try {
@@ -635,8 +649,10 @@ async function runChat(runtime, providers, pipedInput = '') {
           task = await runtime.run(task.id);
           printLatestResponse(task);
         }
+        if (oneShotPrompt && unfinished(task)) process.exitCode = 1;
       } catch (err) {
-        out(`Error: ${err.message}`);
+        if (oneShotPrompt) { process.exitCode = 1; process.stderr.write(`Error: ${err.message}\n`); }
+        else out(`Error: ${err.message}`);
       }
       if (isTTY) { rl.setPrompt(promptText()); rl.prompt(); }
     }
@@ -662,8 +678,9 @@ if (command === 'help' || command === '--help' || command === '-h' || hasFlag('h
   else process.stdout.write(result.removed.length ? `Removed: ${result.removed.join(', ')}\n` : 'No installed godmode CLI wrappers found.\n');
 } else if (command === 'open') {
   const session = await discoverDesktopSession();
-  openDesktopApp(session?.baseUrl);
-  process.stdout.write(session ? `Focused G0DM0D3.app (${session.baseUrl}).\n` : 'Launched G0DM0D3.app.\n');
+  const opened = await openDesktopApp(session?.baseUrl);
+  (opened ? process.stdout : process.stderr).write(openedText(opened, session?.baseUrl) + '\n');
+  if (!opened) process.exitCode = 1;
 } else if (command === 'status') {
   const [session, cliInstall] = await Promise.all([
     discoverDesktopSession(),
@@ -847,7 +864,7 @@ else if (command === 'bench') {
         runtime, providers, dataDir, workflow,
         prompt: typed && typed !== '-' ? typed : process.stdin.isTTY ? '' : await readPrompt(),
         sourcePath: !hasFlag('no-source') && option('source') ? path.resolve(option('source')) : undefined,
-        providerIds: option('providers')?.split(',').map(s => s.trim()).filter(Boolean),
+        providerIds: option('providers')?.split(',').map(s => s.trim()).filter(Boolean), modelQuery: option('model'), matchModel: fuzzyMatchModel,
         policy: { ...buildCliPolicy(workflow), ...(option('calls') === undefined && !workflow ? { maxCalls: 200 } : {}) },
         planMode: hasFlag('plan'), json: hasFlag('json'),
         onApproval: option('on-approval') || 'stop', patchFile: option('patch') ? path.resolve(option('patch')) : '',
@@ -880,7 +897,7 @@ else if (command === 'bench') {
       process.exitCode = (finalTask.status === 'completed' || (finalTask.planMode && finalTask.blocker?.code === 'PLAN_READY')) ? 0 : 1;
     } else if (command === 'list') print(runtime.listTasks().map(({ initialSnapshot, ...task }) => task));
     else if (command === 'inspect') {
-      if (!positionals[0]) throw new Error('Provide a task ID: node src/cli.mjs inspect <task-id>');
+      if (!positionals[0]) throw new Error('Provide a task ID: godmode inspect <task-id>');
       print({ task: runtime.getTask(positionals[0]), events: runtime.getEvents(positionals[0]), operations: runtime.getOperations(positionals[0]) });
     }
     else if (command === 'resume') {
@@ -896,7 +913,7 @@ else if (command === 'bench') {
       print(finalTask);
       process.exitCode = (finalTask.status === 'completed' || (finalTask.planMode && finalTask.blocker?.code === 'PLAN_READY')) ? 0 : 1;
     } else if (command === 'verify') {
-      if (!positionals[0]) throw new Error('Provide a task ID: node src/cli.mjs verify <task-id>');
+      if (!positionals[0]) throw new Error('Provide a task ID: godmode verify <task-id>');
       const evalResult = await evaluateTask(runtime.getTask(positionals[0]));
       print(evalResult);
       process.exitCode = evalResult.status === 'pass' ? 0 : 1;
@@ -921,7 +938,7 @@ else if (command === 'bench') {
         print(job);
       } else if (sub === 'run') {
         const targetId = positionals[1];
-        if (!targetId) throw new Error('Provide a scheduled job ID: node src/cli.mjs cron run <job-id>');
+        if (!targetId) throw new Error('Provide a scheduled job ID: godmode cron run <job-id>');
         const respectEnabled = hasFlag('respect-enabled') || hasFlag('due-only');
         let skipNotDue = false;
         if (hasFlag('due-only')) {
@@ -939,15 +956,15 @@ else if (command === 'bench') {
         }
       } else if (sub === 'pause' || sub === 'resume') {
         const targetId = positionals[1];
-        if (!targetId) throw new Error(`Provide a scheduled job ID: node src/cli.mjs cron ${sub} <job-id>`);
+        if (!targetId) throw new Error(`Provide a scheduled job ID: godmode cron ${sub} <job-id>`);
         print(runtime.updateScheduledJob(targetId, { enabled: sub === 'resume' }));
       } else if (sub === 'rm' || sub === 'delete') {
         const targetId = positionals[1];
-        if (!targetId) throw new Error('Provide a scheduled job ID: node src/cli.mjs cron rm <job-id>');
+        if (!targetId) throw new Error('Provide a scheduled job ID: godmode cron rm <job-id>');
         print(runtime.deleteScheduledJob(targetId));
       } else if (sub === 'plist') {
         const targetId = positionals[1];
-        if (!targetId) throw new Error('Provide a scheduled job ID: node src/cli.mjs cron plist <job-id>');
+        if (!targetId) throw new Error('Provide a scheduled job ID: godmode cron plist <job-id>');
         process.stdout.write(runtime.getScheduledJobPlist(targetId));
       } else {
         throw new Error(`Unknown cron subcommand "${sub}". Expected list, add, run, pause, resume, rm, or plist.`);

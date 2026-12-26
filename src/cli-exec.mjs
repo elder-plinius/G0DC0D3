@@ -24,12 +24,18 @@ export function execOutcome(task) {
  * Approvals are never granted here: the run stops, or with onApproval "deny"
  * the request is refused and the agent carries on without it.
  */
-export async function runExec({ runtime, providers, dataDir, prompt, sourcePath, providerIds, policy, workflow, planMode = false, json = false, onApproval = 'stop', patchFile = '', stdout = process.stdout, stderr = process.stderr }) {
+export async function runExec({ runtime, providers, dataDir, prompt, sourcePath, providerIds, modelQuery = '', matchModel, policy, workflow, planMode = false, json = false, onApproval = 'stop', patchFile = '', stdout = process.stdout, stderr = process.stderr }) {
   const usage = message => { stderr.write(`godmode exec: ${message}\n`); return EXEC_EXIT.usage; };
   const objective = String(prompt || '').trim();
   if (!objective) return usage('give a prompt, or pipe one in.');
   if (!['stop', 'deny'].includes(onApproval)) return usage('--on-approval must be stop or deny.');
-  const ids = providerIds?.length ? providerIds : [...providers.values()].filter(provider => provider.kind !== 'scripted' && provider.available !== false).map(provider => provider.id);
+  const usable = [...providers.values()].filter(provider => provider.available !== false);
+  let ids = providerIds?.length ? providerIds : usable.filter(provider => provider.kind !== 'scripted').map(provider => provider.id);
+  if (modelQuery && !providerIds?.length) {
+    const chosen = matchModel(modelQuery, usable);
+    if (!chosen) return usage(`no available model matches "${modelQuery}".`);
+    ids = [chosen, ...ids.filter(id => id !== chosen)];
+  }
   if (!ids.length) return usage('no model is connected. Set an API key, or choose one with --providers.');
   const unknown = ids.find(id => !providers.has(id));
   if (unknown) return usage(`unknown model "${unknown}".`);

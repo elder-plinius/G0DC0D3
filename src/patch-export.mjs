@@ -23,7 +23,7 @@ export function createGitPatch(diff) {
         return !part || part === '.' || part === '..' || lower === '.git' || lower === '.g0dc0d3';
       })
       || /[\x00-\x1f\x7f]/.test(path)) throw new Error('This filename cannot be exported as a safe Git patch.');
-    if (binary) throw new Error('Patch export supports UTF-8 text changes only.');
+    if (binary) throw new Error(`Patch export supports UTF-8 text changes only, and ${path} is not. Use Apply instead.`);
     if (![before, after].every(text => text === null || typeof text === 'string' && !text.includes('\0')))
       throw new Error('Patch export supports UTF-8 text changes only.');
     if (before === after) return '';

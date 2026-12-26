@@ -322,7 +322,7 @@ export class RuntimeTurnsMixin {
         }
         // Dynamic threshold auto-compaction (~75% of the active model's budget) with hybrid semantic distillation + watermark folding.
         if (!task.fixtureId && context.manifest.utilizationPct >= Math.round(AUTO_COMPACT_UTILIZATION_THRESHOLD * 100)) {
-          const recentAll = this.getRecentEvents(id, 160);
+          const recentAll = this._workingHistory(task);
           const prevWatermark = task.workingSummary?.compactedBeforeSeq || 0;
           const prevCompactedCalls = Number.isInteger(task.workingSummary?.compactedAtCalls)
             ? task.workingSummary.compactedAtCalls
@@ -668,6 +668,10 @@ export class RuntimeTurnsMixin {
               || this.store.getOperations(id).some(other => other.id !== old.id && other.createdAt > (old.updatedAt || old.createdAt));
             return fresh ? { ...call, id: randomUUID() } : call;
           }) };
+        }
+        // An adapter may pass on missing arguments. Tools then answer with what they need.
+        if (response?.type === 'tool' && Array.isArray(response.calls)) for (const call of response.calls) {
+          if (call && (typeof call.args !== 'object' || !call.args)) call.args = {};
         }
         if (response?.type === 'tool') await useProjectPaths(task, response.calls);
         // Save the deadline with the receipt, even if newer owner input supersedes this response.
@@ -1593,7 +1597,7 @@ export class RuntimeTurnsMixin {
             }, 'recovery.coached', { code: decision.code, reason: decision.reason, calls: stalled.calls });
           } else if (decision.action === 'change_strategy' || decision.action === 'switch_model') {
             const compactReason = decision.compactReason || 'stall';
-            const summary = this._buildWorkingSummary(stalled, after, this.getRecentEvents(id, 60), compactReason);
+            const summary = this._buildWorkingSummary(stalled, after, this._workingHistory(stalled), compactReason);
             this.store.updateTask(id, current => {
               if (current.routing) {
                 delete current.routing.readLoopNudgedAtCall;
@@ -1790,7 +1794,7 @@ export class RuntimeTurnsMixin {
                       }, 'periodic.plateau', { passed, highWater: prevHighWater, plateauCount });
                       if (plateauCount >= 3) {
                         const plateauFrom = pTask.providerId;
-                        const summary = this._buildWorkingSummary(this.getTask(id), probeAfter, this.getRecentEvents(id, 60), 'plateau');
+                        const summary = this._buildWorkingSummary(this.getTask(id), probeAfter, this._workingHistory(this.getTask(id)), 'plateau');
                         this.store.updateTask(id, current => {
                           current.routing.plateauCount = 0;
                           current.routing.cooldowns ||= {};

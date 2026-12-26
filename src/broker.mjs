@@ -32,15 +32,11 @@ import { deduped } from './tool-loop.mjs';
 export { sha256, stableJson } from './stable-json.mjs';
 import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
+import { decodeAnyText, encodeText } from './text-encoding.mjs';
 import { isPathWithin, pathsEqual } from './win-native.mjs';
 
 export const MAX_TEXT_FILE_BYTES = 1024 * 1024;
 export const MAX_EDITABLE_FILE_BYTES = 8 * 1024 * 1024;
-function decodeText(bytes) {
-  if (bytes.includes(0)) return null;
-  try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); }
-  catch { return null; }
-}
 const protectedComponents = new Set(['.git', '.g0dc0d3', '.claude', '.opencode']);
 const writeProtectedComponents = new Set([...protectedComponents, 'node_modules']);
 const excluded = new Set([...writeProtectedComponents, 'dist', 'build', 'target', 'coverage', '__pycache__', '.venv', 'venv', '.next', '.cache', '.pytest_cache']);
@@ -503,7 +499,7 @@ export async function snapshotWorkspace(workspace, limits = {}) {
         }
         totalBytes += cached.bytes;
         if (cached.bytes > maxFileBytes || totalBytes > maxTotalBytes || (files.length >= maxFiles && !instructions)) throw error('SNAPSHOT_LIMIT', `Project exceeds workspace snapshot limit (${maxFiles} files / ${Math.round(maxTotalBytes / (1024 * 1024))} MiB / ${Math.round(maxFileBytes / 1024)} KiB per file).`);
-        files.push({ path: name, content: cached.content, sha256: cached.sha256, bytes: cached.bytes });
+        files.push({ path: name, content: cached.content, sha256: cached.sha256, bytes: cached.bytes, ...(cached.encoding ? { encoding: cached.encoding } : {}) });
         continue;
       }
       let content, realFileAfter;
@@ -528,14 +524,16 @@ export async function snapshotWorkspace(workspace, limits = {}) {
       }
       totalBytes += content.length;
       if (content.length > maxFileBytes || totalBytes > maxTotalBytes || (files.length >= maxFiles && !instructions)) throw error('SNAPSHOT_LIMIT', `Project exceeds workspace snapshot limit (${maxFiles} files / ${Math.round(maxTotalBytes / (1024 * 1024))} MiB / ${Math.round(maxFileBytes / 1024)} KiB per file).`);
-      const decoded = decodeText(content);
+      // Snapshots hold UTF-8 text only. A text file in an older encoding is marked, so search can find it.
+      const readable = decodeAnyText(content), utf8 = readable?.encoding === 'utf-8';
+      const decoded = utf8 ? readable.text : null, encoding = readable && !utf8 ? { encoding: readable.encoding } : {};
       const digest = sha256(content);
       setSnapshotCacheEntry(filename, {
         dev: inspected.dev, ino: inspected.ino, size: inspected.size,
         mtimeMs: inspected.mtimeMs, ctimeMs: inspected.ctimeMs,
-        content: decoded, sha256: digest, bytes: content.length,
+        content: decoded, sha256: digest, bytes: content.length, ...encoding,
       });
-      files.push({ path: name, content: decoded, sha256: digest, bytes: content.length });
+      files.push({ path: name, content: decoded, sha256: digest, bytes: content.length, ...encoding });
     }
   };
   await visit('');
@@ -840,8 +838,9 @@ export class Broker {
       }
       const MAX_READ_FILE_BYTES = 8 * 1024 * 1024;
       const data = await readBoundedFile(inspected.target, MAX_READ_FILE_BYTES, 'READ_LIMIT', { expectedIdentity: inspected.stat });
-      const text = decodeText(data);
-      if (text === null) throw error('READ_LIMIT', 'Only valid UTF-8 files without NUL bytes and up to 8 MiB are supported.');
+      const decodedFile = decodeAnyText(data);
+      if (!decodedFile) throw error('READ_LIMIT', 'This is a binary file. Only text files up to 8 MiB can be read.');
+      const text = decodedFile.text, encoding = decodedFile.encoding === 'utf-8' ? {} : { encoding: decodedFile.encoding };
       const lineMode = call.args.startLine !== undefined || call.args.endLine !== undefined;
       if (lineMode) {
         if (call.args.startLine !== undefined && call.args.endLine !== undefined && call.args.endLine < call.args.startLine) {
@@ -855,7 +854,7 @@ export class Broker {
         const requestedEnd = call.args.endLine !== undefined ? Math.min(call.args.endLine, maxEndLine) : maxEndLine;
         if (totalLines === 0 || startLine > totalLines) {
           return {
-            ok: true, path: call.args.path, content: '', sha256: sha256(data),
+            ok: true, path: call.args.path, ...encoding, content: '', sha256: sha256(data),
             offset: text.length, totalChars: text.length, nextOffset: null,
             truncated: startLine > 1 && text.length > 0,
             startLine, endLine: totalLines === 0 ? 0 : Math.min(requestedEnd, totalLines), totalLines
@@ -872,7 +871,7 @@ export class Broker {
           while (actualEndLine < endLine && lineStarts[actualEndLine] < endChar) actualEndLine += 1;
         }
         return {
-          ok: true, path: call.args.path, content: text.slice(startChar, endChar), sha256: sha256(data),
+          ok: true, path: call.args.path, ...encoding, content: text.slice(startChar, endChar), sha256: sha256(data),
           offset: startChar, totalChars: text.length, nextOffset: endChar < text.length ? endChar : null,
           truncated: startChar > 0 || endChar < text.length,
           startLine, endLine: actualEndLine, totalLines
@@ -880,7 +879,7 @@ export class Broker {
       }
       const offset = call.args.offset || 0, limit = call.args.limit || 32768;
       const end = Math.min(offset + limit, text.length);
-      return { ok: true, path: call.args.path, content: text.slice(offset, end), sha256: sha256(data), offset, totalChars: text.length, nextOffset: end < text.length ? end : null, truncated: offset > 0 || end < text.length };
+      return { ok: true, path: call.args.path, ...encoding, content: text.slice(offset, end), sha256: sha256(data), offset, totalChars: text.length, nextOffset: end < text.length ? end : null, truncated: offset > 0 || end < text.length };
     }
     if (call.name === 'repo.search') {
       const targetScope = await resolveTaskTargetRoot(task, call.args.path || '', { writing: false, dataDir: this.store?.dataDir });
@@ -888,6 +887,10 @@ export class Broker {
       const globMatcher = call.args.glob ? compileGlob(call.args.glob) : null;
       const snapshot = await snapshotWorkspace(targetScope.root, { expectedRoot: targetScope.root, searchPath: searchScope?.normalized });
       const prefix = targetScope.isArtifacts ? '@artifacts/' : (targetScope.isExtra ? `@extra/${targetScope.grant.alias}/` : '');
+      for (const file of snapshot.files) if (file.encoding) {
+        const bytes = await scopedPath(targetScope.root, file.path, { withStat: true }).then(({ target, stat }) => readBoundedFile(target, MAX_EDITABLE_FILE_BYTES, 'READ_LIMIT', { expectedIdentity: stat })).catch(() => null);
+        file.content = bytes && decodeAnyText(bytes)?.text || null;
+      }
       const files = snapshot.files.filter(file => file.content !== null
         && (!searchScope || !searchScope.normalized || (searchScope.isDir ? (file.path === searchScope.normalized || file.path.startsWith(searchScope.normalized + '/')) : file.path === searchScope.normalized))
         && (!globMatcher || globMatcher(file.path)))
@@ -1254,14 +1257,18 @@ export class Broker {
         const effectiveExpectedHash = Object.hasOwn(call.args, 'expectedHash') ? call.args.expectedHash : expectedHash;
         if (effectiveExpectedHash !== undefined && effectiveExpectedHash !== preHash) throw error('PREIMAGE_MISMATCH', 'File changed since the expected snapshot; read it again.');
         let content = call.args.content;
+        const decodedPrevious = previous === null ? null : decodeAnyText(previous);
         if (call.name === 'repo.patch') {
-          const text = previous === null ? null : decodeText(previous);
-          if (text === null) throw error('PATCH_TARGET_INVALID', 'Patch target must be an existing UTF-8 text file.');
+          const text = decodedPrevious?.text ?? null;
+          if (text === null) throw error('PATCH_TARGET_INVALID', 'Patch target must be an existing text file.');
           content = applyPatchText(text, call.args);
           if (Buffer.byteLength(content) > MAX_EDITABLE_FILE_BYTES) throw error('WRITE_LIMIT', 'Patched file would exceed the 8 MiB text file limit.');
         }
         operation.preHash = preHash;
-        operation.postHash = sha256(content);
+        // Keep the file's own encoding: other programs still expect it.
+        const data = encodeText(content, decodedPrevious?.encoding);
+        if (!data) throw error('INVALID_TOOL', `This file is ${decodedPrevious.encoding} text and the new content has a character that encoding does not have. Use a plain equivalent, or convert the file with a command if that is what was asked.`);
+        operation.postHash = sha256(data);
         if (call.name === 'repo.patch' && operation.postHash === preHash) {
           // A matched patch may still leave every byte unchanged. Preserve the
           // current verification and tell the model why there is no new evidence.
@@ -1278,11 +1285,11 @@ export class Broker {
           if (this.store.requireTask(taskId).verification) this.store.updateTask(taskId, current => { current.verification = null; return current; });
           operation.status = 'dispatching';
           this.store.putOperation(operation);
-          await applyFileEffect(recheckScope, { op: 'write', data: Buffer.from(content).toString('base64'), mode: previousMode, expectedHash: preHash }, { signal });
+          await applyFileEffect(recheckScope, { op: 'write', data: data.toString('base64'), mode: previousMode, expectedHash: preHash }, { signal });
           operation.effectObserved = true;
           if (this.faultInjector) await this.faultInjector('after_effect', { taskId, operation });
           const diagnostics = await checkSyntaxDiagnostics(call.args.path, content).catch(() => null);
-          result = { ok: true, path: call.args.path, sha256: operation.postHash, bytes: Buffer.byteLength(content), ...(diagnostics?.length ? { diagnostics } : {}) };
+          result = { ok: true, path: call.args.path, sha256: operation.postHash, bytes: data.length, ...(diagnostics?.length ? { diagnostics } : {}) };
         }
       } else if (call.name === 'repo.delete') {
         const targetScope = await resolveTaskTargetRoot(task, call.args.path, { writing: true, dataDir: this.store?.dataDir });
@@ -1297,7 +1304,7 @@ export class Broker {
         this.assertCurrent(taskId, epoch, signal);
         const recheckScope = await resolveTaskTargetRoot(this.store.requireTask(taskId), call.args.path, { writing: true, dataDir: this.store?.dataDir });
         const beforeDelete = await scopedPath(recheckScope.root, recheckScope.relPath, { writing: true, withStat: true });
-        const immediatelyBefore = await readBoundedFile(beforeDelete.target, MAX_TEXT_FILE_BYTES, 'READ_LIMIT', { expectedIdentity: beforeDelete.stat });
+        const immediatelyBefore = await readBoundedFile(beforeDelete.target, MAX_EDITABLE_FILE_BYTES, 'READ_LIMIT', { expectedIdentity: beforeDelete.stat });
         if (sha256(immediatelyBefore) !== preHash) throw error('PREIMAGE_MISMATCH', 'File changed during delete preparation.');
         this.assertCurrent(taskId, epoch, signal);
         if (this.store.requireTask(taskId).verification) this.store.updateTask(taskId, current => { current.verification = null; return current; });
@@ -1326,7 +1333,7 @@ export class Broker {
           && path.dirname(src.target) === path.dirname(dst.target)
         );
         if (dst.stat && !isCaseOnlyRename) throw error('PATH_EXISTS', 'Destination file already exists.');
-        const previous = await readBoundedFile(src.target, MAX_TEXT_FILE_BYTES, 'READ_LIMIT', { expectedIdentity: src.stat });
+        const previous = await readBoundedFile(src.target, MAX_EDITABLE_FILE_BYTES, 'READ_LIMIT', { expectedIdentity: src.stat });
         const preHash = sha256(previous);
         const effectiveExpectedHash = Object.hasOwn(call.args, 'expectedHash') ? call.args.expectedHash : expectedHash;
         if (effectiveExpectedHash !== undefined && effectiveExpectedHash !== preHash) throw error('PREIMAGE_MISMATCH', 'Source file changed since the expected snapshot; read it again.');
@@ -1347,7 +1354,7 @@ export class Broker {
           && dstBefore.stat.ino === srcBefore.stat.ino
         );
         if (dstBefore.stat && !sameInodeBefore) throw error('PATH_EXISTS', 'Destination file appeared during move preparation.');
-        const srcData = await readBoundedFile(srcBefore.target, MAX_TEXT_FILE_BYTES, 'READ_LIMIT', { expectedIdentity: srcBefore.stat });
+        const srcData = await readBoundedFile(srcBefore.target, MAX_EDITABLE_FILE_BYTES, 'READ_LIMIT', { expectedIdentity: srcBefore.stat });
         if (sha256(srcData) !== preHash) throw error('PREIMAGE_MISMATCH', 'Source file changed during move preparation.');
         this.assertCurrent(taskId, epoch, signal);
         if (this.store.requireTask(taskId).verification) this.store.updateTask(taskId, current => { current.verification = null; return current; });
@@ -1789,7 +1796,7 @@ export class Broker {
       try {
         const targetScope = await resolveTaskTargetRoot(task, operation.args.path, { writing: true, dataDir: this.store?.dataDir });
         const inspected = await scopedPath(targetScope.root, targetScope.relPath, { writing: true, withStat: true });
-        const data = await readBoundedFile(inspected.target, MAX_TEXT_FILE_BYTES, 'READ_LIMIT', { expectedIdentity: inspected.stat }).catch(cause => { if (cause.code === 'ENOENT') return null; throw cause; });
+        const data = await readBoundedFile(inspected.target, MAX_EDITABLE_FILE_BYTES, 'READ_LIMIT', { expectedIdentity: inspected.stat }).catch(cause => { if (cause.code === 'ENOENT') return null; throw cause; });
         const hash = data === null ? null : sha256(data);
         if (hash === operation.postHash) {
           operation.status = 'succeeded';
@@ -1804,7 +1811,7 @@ export class Broker {
       try {
         const targetScope = await resolveTaskTargetRoot(task, operation.args.path, { writing: true, dataDir: this.store?.dataDir });
         const inspected = await scopedPath(targetScope.root, targetScope.relPath, { writing: true, withStat: true });
-        const data = await readBoundedFile(inspected.target, MAX_TEXT_FILE_BYTES, 'READ_LIMIT', { expectedIdentity: inspected.stat }).catch(cause => { if (cause.code === 'ENOENT') return null; throw cause; });
+        const data = await readBoundedFile(inspected.target, MAX_EDITABLE_FILE_BYTES, 'READ_LIMIT', { expectedIdentity: inspected.stat }).catch(cause => { if (cause.code === 'ENOENT') return null; throw cause; });
         if (data === null) {
           operation.status = 'succeeded';
           operation.result = { ok: true, path: operation.args.path, deleted: true, sha256: operation.preHash, reconciled: true };
@@ -1826,8 +1833,8 @@ export class Broker {
           const hasSrcName = dirEntries.includes(path.basename(src.target));
           const hasDstName = dirEntries.includes(path.basename(dst.target));
           const data = dst.stat
-            ? await readBoundedFile(dst.target, MAX_TEXT_FILE_BYTES, 'READ_LIMIT', { expectedIdentity: dst.stat }).catch(() => null)
-            : (src.stat ? await readBoundedFile(src.target, MAX_TEXT_FILE_BYTES, 'READ_LIMIT', { expectedIdentity: src.stat }).catch(() => null) : null);
+            ? await readBoundedFile(dst.target, MAX_EDITABLE_FILE_BYTES, 'READ_LIMIT', { expectedIdentity: dst.stat }).catch(() => null)
+            : (src.stat ? await readBoundedFile(src.target, MAX_EDITABLE_FILE_BYTES, 'READ_LIMIT', { expectedIdentity: src.stat }).catch(() => null) : null);
           if (!hasSrcName && hasDstName && data && sha256(data) === operation.postHash) {
             operation.status = 'succeeded';
             operation.result = { ok: true, from: operation.args.from, to: operation.args.to, sha256: operation.postHash, bytes: operation.bytes ?? data.length, reconciled: true };
@@ -1836,8 +1843,8 @@ export class Broker {
             operation.result = { ok: false, error: { code: 'INTERRUPTED_BEFORE_EFFECT', message: 'Expected move did not occur; a new explicit attempt may be scheduled.' }, reconciled: true };
           } else operation.status = 'outcome_unknown';
         } else {
-          const srcData = await readBoundedFile(src.target, MAX_TEXT_FILE_BYTES, 'READ_LIMIT', { expectedIdentity: src.stat }).catch(cause => { if (cause.code === 'ENOENT') return null; throw cause; });
-          const dstData = await readBoundedFile(dst.target, MAX_TEXT_FILE_BYTES, 'READ_LIMIT', { expectedIdentity: dst.stat }).catch(cause => { if (cause.code === 'ENOENT') return null; throw cause; });
+          const srcData = await readBoundedFile(src.target, MAX_EDITABLE_FILE_BYTES, 'READ_LIMIT', { expectedIdentity: src.stat }).catch(cause => { if (cause.code === 'ENOENT') return null; throw cause; });
+          const dstData = await readBoundedFile(dst.target, MAX_EDITABLE_FILE_BYTES, 'READ_LIMIT', { expectedIdentity: dst.stat }).catch(cause => { if (cause.code === 'ENOENT') return null; throw cause; });
           if (srcData === null && dstData !== null && sha256(dstData) === operation.postHash) {
             operation.status = 'succeeded';
             operation.result = { ok: true, from: operation.args.from, to: operation.args.to, sha256: operation.postHash, bytes: operation.bytes ?? dstData.length, reconciled: true };

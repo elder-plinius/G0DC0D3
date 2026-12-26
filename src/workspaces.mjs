@@ -3,6 +3,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createHash } from 'node:crypto';
+import { decodeAnyText } from './text-encoding.mjs';
 import { readBoundedFile } from './broker.mjs';
 import { getFixture } from '../fixtures/index.mjs';
 import { gitInit } from './git.mjs';
@@ -232,11 +233,12 @@ export async function previewWorkspace(sourcePath,{includeContent=false}={}) {
       const after=await verifyPath(full,before);
       if(before.mtimeMs!==after.mtimeMs||before.size!==after.size)throw new Error('Project file changed during import');
       if(bytes.length>1024*1024||totalBytes+bytes.length>32*1024*1024){omit('copy size limit');continue;}
-      let content;try{content=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);}catch{omit('non-UTF-8 content');continue;}
-      if(content.includes('\0')){omit('binary content');continue;}
+      const decoded=decodeAnyText(bytes);if(!decoded){omit('binary content');continue;}
+      // Older encodings are copied byte for byte. Snapshots show them as non-text.
+      const legacy=decoded.encoding!=='utf-8',content=legacy?null:decoded.text;
       const executable = Boolean(before.mode & 0o111);
-      const file={path:rel,bytes:bytes.length,sha256:hash(bytes),...(executable ? { executable: true } : {})};if(includeContent)file.content=content;
-      if(CHECK_MANIFEST_PATHS.has(rel))checkCandidates.push({path:rel,content});
+      const file={path:rel,bytes:bytes.length,sha256:hash(bytes),...(executable ? { executable: true } : {})};if(legacy)file.encoding=decoded.encoding;if(includeContent){file.content=content;if(legacy)file.data=bytes;}
+      if(CHECK_MANIFEST_PATHS.has(rel)&&!legacy)checkCandidates.push({path:rel,content});
       files.push(file);totalBytes+=bytes.length;
     }
   }
@@ -258,7 +260,7 @@ export async function previewWorkspace(sourcePath,{includeContent=false}={}) {
       live_rw:gitUndoLiveRw.undoBehavior,
     },
     files,omitted,totalBytes,snapshotHash,suggestedChecks,
-    copyPolicy:'UTF-8 source files & safe config dotfiles (.gitignore, .github, .env.example, lint/format configs); up to 2,500 files / 32 MiB / 1 MiB per file; secrets, .git, dependencies, and linked paths excluded'
+    copyPolicy:'Text source files & safe config dotfiles (.gitignore, .github, .env.example, lint/format configs); up to 2,500 files / 32 MiB / 1 MiB per file; secrets, .git, dependencies, and linked paths excluded'
   };
 }
 
@@ -386,11 +388,11 @@ export async function createImportedTask(runtime,dataDir,input) {
   if(input.previewHash&&input.previewHash!==capture.snapshotHash)throw new Error('Source files changed since preview; preview the copy again');
   const workspace=path.join(path.resolve(dataDir),'workspaces',randomUUID());await fs.mkdir(workspace,{recursive:true,mode:0o700});
   try {
-    for(const file of capture.files){const full=path.join(workspace,file.path);await fs.mkdir(path.dirname(full),{recursive:true});await fs.writeFile(full,file.content,{mode:file.executable?0o700:0o600});}
+    for(const file of capture.files){const full=path.join(workspace,file.path);await fs.mkdir(path.dirname(full),{recursive:true});await fs.writeFile(full,file.data||file.content,{mode:file.executable?0o700:0o600});}
     try { await gitInit(workspace); } catch {}
     const extraDirectories = await resolveInitialExtraDirectories(runtime, workspace, input.extraDirectories);
     const gitInfo = await detectGitUndoInfo(capture.sourcePath, 'copy');
-    const manifest={...capture,files:capture.files.map(({content,...file})=>file)};
+    const manifest={...capture,files:capture.files.map(({content,data,...file})=>file)};
     const task=await runtime.createTask({title:input.title||path.basename(capture.sourcePath),objective:input.objective,workspace,workspaceMode:'copy',workspaceGitInfo:gitInfo,extraDirectories,providers:providerIds,policy:input.policy,execution:input.execution,checks:input.checks,persona:input.persona,...(input.effort !== undefined ? { effort: input.effort } : {}),...(input.contextMode !== undefined ? { contextMode: input.contextMode } : {}),planMode:Boolean(input.planMode),
       ...(input.permissionRules !== undefined ? { permissionRules: input.permissionRules } : {}),
       ...(input.attachments !== undefined ? { attachments: input.attachments } : {}),

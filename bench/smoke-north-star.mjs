@@ -84,6 +84,7 @@ async function godmode(task, script, { files = PROJECT, offline = false, git = t
   return {
     out, seen: fake.seen, ms: Date.now() - started, other, project,
     read: name => fs.readFile(path.join(copy, name), 'utf8').catch(() => null),
+    bytes: name => fs.readFile(path.join(copy, name)).catch(() => null),
     original: name => fs.readFile(path.join(project, name), 'utf8').catch(() => null),
     clean: () => fs.rm(root, { recursive: true, force: true, maxRetries: 3 }),
   };
@@ -133,6 +134,31 @@ task('Real work', 'later turns send only what is new', turn => turn < 6 ? use('r
   assert.ok(worst < 600, `a later turn resent about ${worst} tokens (${fresh.join(', ')})`);
   return `first message about ${Math.round(sent[0].length / 4)} tokens, later turns at most ${worst}`;
 }, { ask: 'Explain how the parts fit together.', files: wide });
+
+// Long jobs: 80 files read one by one, with a note about each. Nothing may be lost before
+// the first summary, and what the model said must survive it.
+const JOB = 80;
+let readSoFar = 0;
+task('Real work', 'an 80-step job remembers what it found', (_turn, body) => {
+  if (!body.tools?.length) return say('{}'); // Asked for a summary. This model cannot write one.
+  const at = readSoFar++;
+  return at < JOB ? { message: { ...use('repo__read', { path: `f${at}.txt` }).message, content: at ? `Noted: f${at - 1}.txt holds CODE-${at - 1}-END, so I will read the next one.` : null }, finish_reason: 'tool_calls' } : say('I read all the files.');
+}, run => {
+  const turns = run.seen.filter(({ body }) => body.tools?.length).map(({ body }) => body.messages.map(message => JSON.stringify(message)));
+  assert.ok(turns.length > JOB, `stopped after ${turns.length} turns.\n${run.out.slice(-400)}`);
+  const known = turn => new Set([...turn.join('').matchAll(/holds CODE-(\d+)-END/g)].map(match => match[1])).size;
+  const rebuilt = turns.map((turn, i) => i > 0 && !turns[i - 1].every((message, at) => turn[at] === message));
+  const restarts = rebuilt.filter(Boolean).length, last = (restarts ? rebuilt.indexOf(true) : turns.length) - 1;
+  assert.equal(known(turns[last]), last - 1, 'results were lost before any summary');
+  if (restarts) assert.ok(known(turns.at(-1)) >= 10, 'the summary dropped what the model said');
+  assert.ok(restarts <= 8, `the conversation was rebuilt ${restarts} times`);
+  return `${restarts} summaries in ${turns.length} turns`;
+}, { ask: 'Read every file and list the codes.', files: Object.fromEntries(Array.from({ length: JOB }, (_, i) => [`f${i}.txt`, `CODE-${i}-END\n`])), limitMs: 180_000 });
+task('Real work', 'an old spreadsheet export is read and edited in its own encoding', [use('repo__read', { path: 'stock.csv' }), use('repo__patch', { path: 'stock.csv', oldText: 'Thé;3', newText: 'Thé;4' }), say('Changed Thé to 4.')], async run => {
+  assert.match(JSON.stringify(run.seen[1].body.messages), /Café;12/, 'the model never saw the file');
+  assert.deepEqual(await run.bytes('stock.csv'), Buffer.from('Caf\xe9;12\r\nTh\xe9;4\r\n', 'latin1'));
+}, { files: { ...PROJECT, 'stock.csv': Buffer.from('Caf\xe9;12\r\nTh\xe9;3\r\n', 'latin1') } });
+task('Any model', 'a note added to a command does not stop it', [use('process__run', { command: 'echo ran > out.txt', description: 'Write a marker' }), say('Done.')], run => wrote(run, 'out.txt', 'ran\n'));
 
 // Nothing broken: the owner sees the truth, keeps their files and can go back.
 const lie = say('The bug in `add.js` has been fixed, and the test now passes.');

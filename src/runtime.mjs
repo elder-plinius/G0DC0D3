@@ -310,6 +310,12 @@ export class Runtime {
   getTask(id) { return this.store.requireTask(id); }
   listTasks() { return this.store.listTasks().filter(task => !task.crewMember); }
   getEvents(id, after = 0) { return this.store.getEvents(id, after); }
+  /** What the model works from: all events since the last summary, and never fewer than the newest 120. */
+  _workingHistory(task) {
+    const since = Number(task.workingSummary?.compactedBeforeSeq) || 0;
+    const events = task.historyExclusions?.length ? activeHistory(task, this.getEvents(task.id)).filter(event => event.seq > since) : this.store.getEventsAfter(task.id, since);
+    return events.length >= 120 ? events : this.getRecentEvents(task.id, 120);
+  }
   getRecentEvents(id, limit = 80) {
     const task = this.store._getTaskSlim ? this.store._getTaskSlim(id) : this.getTask(id);
     if (!task) throw fault('TASK_NOT_FOUND', `Unknown task ${id}`);
@@ -581,7 +587,7 @@ export class Runtime {
       permissionRules: this._effectivePermissionRules(task),
       task: { ...task, calls: task.calls + 1, ...(privacy.ephemeralSession ? { contextMode: 'clean' } : {}) },
       provider,
-      history: this.getRecentEvents(id, 120),
+      history: this._workingHistory(task),
       totalHistoryCount: task.eventSeq,
       files: snapshot.files,
       snapshotHash: snapshot.snapshotHash,

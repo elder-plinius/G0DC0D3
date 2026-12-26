@@ -124,4 +124,11 @@ if (!first || first.startsWith('-')) {
   process.argv = [process.argv[0], process.argv[1], ...injected];
 }
 
-await import(new URL('../src/cli.mjs', import.meta.url).href);
+try {
+  await import(new URL('../src/cli.mjs', import.meta.url).href);
+} catch (error) {
+  // An ordinary mistake needs one clear line. A fault in the program keeps its trace.
+  const fault = !(error instanceof Error) || ['TypeError', 'ReferenceError', 'SyntaxError', 'RangeError', 'AssertionError'].includes(error.name) || process.env.G0D_DEBUG;
+  process.stderr.write(fault ? `${error?.stack || error}\n` : `godmode: ${error.message}\n`);
+  process.exitCode = 1;
+}

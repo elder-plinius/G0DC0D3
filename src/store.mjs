@@ -556,6 +556,10 @@ export class Store {
     const count = Math.max(1, Math.min(1000, Math.trunc(limit) || 80));
     return this._stmt('SELECT id,data FROM events WHERE task_id=? ORDER BY seq DESC LIMIT ?').all(taskId, count).reverse().map(row => ({ id: Number(row.id), ...JSON.parse(row.data) }));
   }
+  /** Everything after `seq`, oldest first. Keeps the newest `limit` if there are more. */
+  getEventsAfter(taskId, seq = 0, limit = 4000) {
+    return this._stmt('SELECT id,data FROM events WHERE task_id=? AND seq>? ORDER BY seq DESC LIMIT ?').all(taskId, seq, limit).reverse().map(row => ({ id: Number(row.id), ...JSON.parse(row.data) }));
+  }
   getTimelineEvents(taskId, recentLimit = 200, messageLimit = 120) {
     const recent = this.getRecentEvents(taskId, recentLimit);
     const msgCap = Math.max(1, Math.min(500, Math.trunc(messageLimit) || 120));
