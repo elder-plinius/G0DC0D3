@@ -1,7 +1,8 @@
 import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { MAX_TEXT_FILE_BYTES, readBoundedFile, sha256, stableJson } from './broker.mjs';
+import { MAX_TEXT_FILE_BYTES, readBoundedFile, scopedPath, sha256, stableJson } from './broker.mjs';
+import { decodeAnyText, encodeText } from './text-encoding.mjs';
 import { publishablePath } from './workspaces.mjs';
 import { pathsEqual } from './win-native.mjs';
 
@@ -102,18 +103,19 @@ export class SourceChanges {
     if (!stat) return { content: null, hash: null, mode: null, identity: null, parents };
     if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || !pathsEqual(await fs.realpath(target), target)) throw fail('SOURCE_PATH_DENIED', `Only unlinked regular source files can be applied: ${relative}`);
     const bytes = await readBoundedFile(target, MAX_TEXT_FILE_BYTES, 'SOURCE_FILE_LIMIT', { expectedIdentity: stat });
-    let content;
-    try { content = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); } catch { throw fail('SOURCE_TEXT_ONLY', `Source is not UTF-8 text: ${relative}`); }
-    if (bytes.includes(0)) throw fail('SOURCE_TEXT_ONLY', `Source is binary: ${relative}`);
+    const decoded = decodeAnyText(bytes);
+    if (!decoded) throw fail('SOURCE_TEXT_ONLY', `Source is binary: ${relative}`);
+    const legacy = decoded.encoding === 'utf-8' ? {} : { encoding: decoded.encoding };
     await this.root(task);
     if (!pathsEqual(await fs.realpath(target), target)) throw fail('SOURCE_IDENTITY_CHANGED', 'Source path changed during capture.');
-    return { content, hash: sha256(bytes), mode: stat.mode & 0o777, identity: identity(stat), parents };
+    return { content: decoded.text, ...legacy, hash: sha256(bytes), mode: stat.mode & 0o777, identity: identity(stat), parents };
   }
   base(task) {
-    const files = new Map(requireInitialFiles(task).map(file => [file.path, file.content]));
+    const files = new Map(requireInitialFiles(task).map(file => [file.path, { content: file.content, encoding: file.encoding, hash: file.sha256 || hash(file.content) }]));
+    const put = (path, content, encoding, digest) => content === null ? files.delete(path) : files.set(path, { content, encoding, hash: digest });
     for (const application of this.store.getSourceApplications(task.id)) for (const file of application.files) {
-      if (file.state === 'applied') { if (file.after === null) files.delete(file.path); else files.set(file.path, file.after); }
-      if (file.state === 'undone') { if (file.before === null) files.delete(file.path); else files.set(file.path, file.before); }
+      if (file.state === 'applied') put(file.path, file.after, file.afterEncoding, file.afterHash);
+      if (file.state === 'undone') put(file.path, file.before, file.beforeEncoding, file.beforeHash);
     }
     return files;
   }
@@ -121,15 +123,22 @@ export class SourceChanges {
   preview(id) { return this.locked(id, async task => {
     if (this.hasUncertain(id)) throw fail('SOURCE_OUTCOME_UNKNOWN', 'Inspect the interrupted source application before making another preview.');
     await this.root(task);
-    const snapshot = await this.runtime.snapshotTask(id), before = this.base(task), after = new Map(snapshot.files.map(file => [file.path, file.content]));
+    const snapshot = await this.runtime.snapshotTask(id), before = this.base(task), after = new Map(snapshot.files.map(file => [file.path, file]));
     const files = [];
     for (const relative of [...new Set([...before.keys(), ...after.keys()])].sort()) {
-      const oldText = before.get(relative) ?? null, newText = after.get(relative) ?? null;
-      if (oldText === newText && before.has(relative) === after.has(relative) && !(newText === null && after.has(relative))) continue;
-      const row = { path: relative, before: oldText, after: newText, beforeHash: hash(oldText), afterHash: hash(newText), kind: oldText === null ? 'add' : newText === null ? 'delete' : 'modify', state: 'pending' };
+      const old = before.get(relative), next = after.get(relative);
+      if (old && next && old.hash === next.sha256) continue;
+      const row = { path: relative, before: old?.content ?? null, after: next?.content ?? null, beforeHash: old?.hash ?? null, afterHash: next?.sha256 ?? null, kind: !old ? 'add' : !next ? 'delete' : 'modify', state: 'pending' };
       try {
-        if (newText === null && after.has(relative) || oldText === null && before.has(relative)) throw fail('SOURCE_TEXT_ONLY', 'Binary changes cannot be applied.');
         row.observed = await this.observe(task, relative);
+        // Snapshots do not hold text in an older encoding, so read it from the files.
+        if (old?.encoding) { row.beforeEncoding = old.encoding; if (row.observed.hash === old.hash) row.before = row.observed.content; }
+        if (next?.encoding) {
+          const target = await scopedPath(task.workspace, relative), bytes = await readBoundedFile(target, MAX_TEXT_FILE_BYTES, 'SOURCE_FILE_LIMIT');
+          if (sha256(bytes) !== next.sha256) throw fail('SOURCE_PREVIEW_STALE', 'The task files changed. Preview again.');
+          row.afterEncoding = next.encoding; row.after = decodeAnyText(bytes).text;
+        }
+        if (next && row.after === null || old && row.before === null && row.observed.hash === old.hash) throw fail('SOURCE_TEXT_ONLY', 'Binary changes cannot be applied.');
         if (row.observed.hash !== row.beforeHash) row.conflict = 'The source differs from this task’s last imported or applied version. Your edit has been preserved.';
       } catch (cause) { row.conflict = cause.message; }
       files.push(row);
@@ -153,7 +162,7 @@ export class SourceChanges {
   }
   async write(task, file, undo, record) {
     this.assertSettled(task.id, task);
-    const content = undo ? file.before : file.after;
+    const text = undo ? file.before : file.after, content = text === null ? null : encodeText(text, undo ? file.beforeEncoding : file.afterEncoding);
     record.createdDirectories ||= {};
     const expected = { ...file.observed, parents: file.observed.parents.map(parent => ({ ...parent, identity: parent.identity || (Object.hasOwn(record.createdDirectories, parent.path) ? record.createdDirectories[parent.path] : null) })) };
     let observed = await this.observe(task, file.path);

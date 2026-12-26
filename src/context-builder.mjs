@@ -781,6 +781,15 @@ export function buildContext({ task, history, files, snapshotHash, learning, mem
     manifest.compactedEventCount = Math.max(0, visibleHistory.length - hotHistory.length);
   }
   let recentStart = Math.max(0, hotHistory.length - 120);
+  // An append-only provider gets everything since the last summary. Dropping the
+  // oldest step each turn would lose work without saying so, and move the start of
+  // the history so that nothing after it stays cached. The byte budget decides when
+  // to summarize. History from before a model switch stays out, as it did before.
+  const breaksReplay = event => event?.type === 'model.switched' || (event?.type === 'model.response' && !event.data?.superseded
+    && event.data?.providerId && provider?.id && event.data.providerId !== provider.id);
+  if (provider?.capabilities?.nativeToolReplay && !task.fixtureId && !hotHistory.slice(recentStart).some(breaksReplay)) {
+    while (recentStart > 0 && !breaksReplay(hotHistory[recentStart - 1])) recentStart--;
+  }
   // Never slice a tool batch in half at the start of `recent`: include the parent model.response
   // for any tool.completed present in `recent`.
   const allCallOrigins = new Map();
@@ -994,7 +1003,7 @@ export function buildContext({ task, history, files, snapshotHash, learning, mem
   const originalByPath = new Map(indexedSourceFiles.map(original => [original.path, original]));
   const refreshManifest = () => {
     manifest.includedFiles = context.files.filter(file => !file.omitted && file.content !== null).map(file => file.path);
-    const allOmitted = context.files.filter(file => file.omitted || file.content === null).map(file => ({ path: file.path, reason: originalByPath.get(file.path)?.content === null ? 'binary content unsupported in model context' : 'context byte budget' }));
+    const allOmitted = context.files.filter(file => file.omitted || file.content === null).map(file => ({ path: file.path, reason: originalByPath.get(file.path)?.encoding ? 'older text encoding; use repo.read' : originalByPath.get(file.path)?.content === null ? 'binary content unsupported in model context' : 'context byte budget' }));
     if (isLargeFileTree) {
       manifest.omittedFileCount = allOmitted.length + (manifest.unindexedFileCount || 0);
       manifest.omittedFiles = allOmitted.slice(0, 40);

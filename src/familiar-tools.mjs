@@ -22,6 +22,8 @@ const ARGUMENTS = {
   pattern: ['glob', 'glob_pattern'],
 };
 
+const COMMENTARY = ['description', 'explanation', 'reason', 'reasoning', 'justification', 'rationale', 'thought', 'purpose', 'summary'];
+
 /** Our name for a tool the model called by another agent's name, or null. */
 export function familiarCall(name, tools) {
   const target = TARGET.get(String(name || '').toLowerCase().replace(/^(?:functions|default_api|tools)[.:]/, '').replace(/-/g, '_'));
@@ -38,5 +40,8 @@ export function familiarArguments(args, schema) {
     const match = theirs.find(key => out[key] !== undefined && !Object.hasOwn(known, key));
     if (match) { out[ours] = out[match]; delete out[match]; }
   }
+  // Notes about the call change nothing, so they are no reason to refuse it. Any
+  // other unknown argument still is: "dry_run" must never be ignored.
+  for (const key of COMMENTARY) if (!Object.hasOwn(known, key)) delete out[key];
   return out;
 }

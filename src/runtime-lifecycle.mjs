@@ -395,12 +395,13 @@ export class RuntimeLifecycleMixin {
       ...(highlights.userClarifications.length ? { userClarifications: highlights.userClarifications } : {}),
       ...(highlights.failedApproaches.length ? { failedApproaches: highlights.failedApproaches } : {}),
       ...(highlights.keyFindings.length ? { keyFindings: highlights.keyFindings } : {}),
+      ...(highlights.workingNotes.length ? { workingNotes: highlights.workingNotes } : {}),
       ...(mergedSemantic ? { semantic: mergedSemantic } : {}),
       note: 'Hybrid structural + semantic handoff memory (ground-truth modifiedFiles/checks/todos + distilled decisions, ruled-out approaches, and user clarifications). Events <= compactedBeforeSeq are folded here and remain searchable via task.history.'
     };
   }
   async _compactHybrid(id, task, snapshot, reason = 'owner', { signal, allowSemantic = true, provider = null, keepTail = COMPACTION_KEEP_TAIL_EVENTS, expectedEpoch = null } = {}) {
-    const events = this.getRecentEvents(id, 160);
+    const events = this._workingHistory(task);
     const active = activeHistory(task, events);
     const prevWatermark = Number.isInteger(task.workingSummary?.compactedBeforeSeq) ? task.workingSummary.compactedBeforeSeq : 0;
     const { foldedEvents } = computeCompactionWatermark(active, keepTail);

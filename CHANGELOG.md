@@ -9,6 +9,11 @@ All notable changes to **G0DC0D3 (`GODMODƎ` / `GODCODƎ`)** are documented in t
 - Explain pending approvals with Overseer and make shell network access easier to configure.
 - Keep large projects usable when a workspace snapshot reaches its limit.
 - Describe a project to the model once and send only what is new after that. Long jobs read far less and slow local models answer sooner.
+- Remember everything on a long job until it is summarized. Before, work older than about 35 steps dropped out without a summary.
+- Write summaries from all the work they replace, including what the model said along the way and what its commands printed.
+- Read, search, edit, apply and undo text files in older encodings, such as exports from accounting software. They keep their encoding.
+- Edit, move and delete text files up to 8 MiB. The limit was 1 MiB in one place and 8 MiB in another.
+- Run a command even when the model adds a note such as `description` to the call.
 - Wait for a local model that is still loading or reading its first message.
 - Let the model correct a misnamed tool or path instead of stopping the task.
 - Say when a finished reply leaves out a failed command or reports work that was not done.

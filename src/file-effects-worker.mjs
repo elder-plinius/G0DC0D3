@@ -5,6 +5,7 @@ import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 
 const denied = new Set(['.git', '.g0dc0d3', '.claude', '.opencode', 'node_modules']);
+const MAX_BYTES = 8 * 1024 * 1024; // Same limit as MAX_EDITABLE_FILE_BYTES in broker.mjs.
 const fail = (code, message) => { throw Object.assign(new Error(message), { code }); };
 async function target(root, relative) {
   if (typeof relative !== 'string' || !relative || /[\\\0]/.test(relative) || path.isAbsolute(relative)) fail('PATH_DENIED', 'Invalid relative file path.');
@@ -26,7 +27,8 @@ async function verifyHash(filename, expected) {
   if (handle) {
     try {
       const st = await handle.stat();
-      if (!st.isFile() || st.size > 1024 * 1024) fail('PREIMAGE_MISMATCH', 'File changed since preparation.');
+      if (!st.isFile()) fail('PREIMAGE_MISMATCH', 'File changed since preparation.');
+      if (st.size > MAX_BYTES) fail('WRITE_LIMIT', 'Files over 8 MiB cannot be edited. Use a command instead.');
       hash = createHash('sha256').update(await handle.readFile()).digest('hex');
     } finally { await handle.close(); }
   }

@@ -234,6 +234,9 @@ export function extractDeterministicHighlights(task, foldedEvents = [], previous
     keyFindings.push(clean);
   };
 
+  // Said while working, next to a tool call. Kept apart so routine notes never push out a reply.
+  const notes = Array.isArray(previousSummary?.workingNotes) ? [...previousSummary.workingNotes] : [];
+
   for (const ev of foldedEvents) {
     if (ev.type === 'tool.completed') {
       const ok = toolSucceeded(ev.data);
@@ -254,6 +257,9 @@ export function extractDeterministicHighlights(task, foldedEvents = [], previous
         if (!reference && isReference(text)) reference = text.replace(/\s+/g, ' ');
         else if (firstLine !== reference) pushFind(firstLine);
       }
+    } else if (ev.type === 'model.response' && !ev.data?.superseded && ev.data?.response?.calls?.length && ev.data.response.text) {
+      const note = String(ev.data.response.text).replace(/\s+/g, ' ').trim().slice(0, 180);
+      if (note.length >= 24 && !notes.includes(note)) notes.push(note);
     }
   }
 
@@ -261,6 +267,7 @@ export function extractDeterministicHighlights(task, foldedEvents = [], previous
     userClarifications: clarifications.slice(-12),
     failedApproaches: failedApproaches.slice(-8),
     keyFindings: reference ? [reference, ...keyFindings.filter(item => item !== reference).slice(-11)] : keyFindings.slice(-12),
+    workingNotes: notes.slice(-10),
   };
 }
 
@@ -312,7 +319,8 @@ function formatTranscriptForDistillation(foldedEvents = [], maxChars = 14000, fo
       if (r?.type === 'message' && r.text) {
         line = `ASSISTANT: ${String(r.text).replace(/\s+/g, ' ').slice(0, 700)}`;
       } else if ((r?.type === 'tool' || r?.type === 'tool_calls') && Array.isArray(r.calls)) {
-        line = `ASSISTANT_TOOLS: ${r.calls.map(c => c.name).join(', ')}`;
+        // What the model says between tool calls is often the only record of what it concluded.
+        line = `ASSISTANT_TOOLS: ${r.calls.map(c => c.name).join(', ')}${r.text ? ` | ${String(r.text).replace(/\s+/g, ' ').slice(0, 400)}` : ''}`;
       }
     } else if (ev.type === 'tool.completed') {
       const name = ev.data?.name || 'tool';
@@ -320,6 +328,8 @@ function formatTranscriptForDistillation(foldedEvents = [], maxChars = 14000, fo
       const pathHint = ev.data?.result?.path || ev.data?.args?.path || ev.data?.result?.url || ev.data?.args?.command || ev.data?.args?.query || '';
       const errHint = !ok ? ` ERR=${ev.data?.result?.error?.code || ev.data?.error?.code || 'FAIL'}: ${String(ev.data?.result?.error?.message || ev.data?.error?.message || '').slice(0, 140)}` : '';
       line = `TOOL ${name} (${ok ? 'ok' : 'fail'})${pathHint ? ' ' + String(pathHint).slice(0, 120) : ''}${errHint}`;
+      const printed = name === 'process.run' ? `${ev.data?.result?.stdout || ''}\n${ev.data?.result?.stderr || ''}`.trim().replace(/\s+/g, ' ') : '';
+      if (printed) line += ` => ${printed.length > 240 ? `…${printed.slice(-240)}` : printed}`;
     } else if (ev.type === 'evaluation.completed') {
       line = `CHECK: status=${ev.data?.status || 'unknown'}`;
     }
@@ -344,7 +354,7 @@ function formatTranscriptForDistillation(foldedEvents = [], maxChars = 14000, fo
   take([0, 1], budget);
   take(newest, budget * 0.4);
   take(newest.filter(index => rendered[index].startsWith('USER:')), budget * 0.7);
-  take(newest.filter(index => /^ASSISTANT:|^CHECK:|^TOOL .*\(fail\)/.test(rendered[index])), budget);
+  take(newest.filter(index => /^ASSISTANT:|^ASSISTANT_TOOLS: [^|]* \| |^CHECK:|^TOOL .*\(fail\)/.test(rendered[index])), budget);
   take(newest, budget);
   const lines = [];
   let gap = 0;
