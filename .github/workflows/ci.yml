@@ -89,6 +89,10 @@ jobs:
       - name: Run contained browser workflow smoke
         run: npm run smoke:browser
 
+      - name: Type every slash command into the app
+        if: runner.os == 'Linux'
+        run: npm run smoke:commands
+
       - name: Run 20-layer deep browser UX, live thinking & WCAG smoke gauntlet
         run: npm run smoke:deep
 

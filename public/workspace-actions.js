@@ -2401,7 +2401,7 @@ $('#live-bench-stop').addEventListener('click', async event => {
   finally { $('#live-bench-stop').disabled = false; }
 });
 $('#live-bench-copy').addEventListener('click', async () => {
-  try { await navigator.clipboard.writeText((await api('/api/bench/live?format=markdown')).markdown); toast('Results copied.'); }
+  try { await copyWhenReady(api('/api/bench/live?format=markdown').then(res => res.markdown)); toast('Results copied.'); }
   catch { toast('Could not copy the results.'); }
 });
 $('#about-open').addEventListener('click', () => { dismissDrawers(); renderAbout(); if (!$('#about-dialog').open) $('#about-dialog').showModal(); });

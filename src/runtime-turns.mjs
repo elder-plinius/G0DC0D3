@@ -669,6 +669,10 @@ export class RuntimeTurnsMixin {
             return fresh ? { ...call, id: randomUUID() } : call;
           }) };
         }
+        // An adapter may pass on missing arguments. Tools then answer with what they need.
+        if (response?.type === 'tool' && Array.isArray(response.calls)) for (const call of response.calls) {
+          if (call && (typeof call.args !== 'object' || !call.args)) call.args = {};
+        }
         if (response?.type === 'tool') await useProjectPaths(task, response.calls);
         // Save the deadline with the receipt, even if newer owner input supersedes this response.
         const retryAt = provider.directChat && Number.isFinite(response?.retryAfterMs)
